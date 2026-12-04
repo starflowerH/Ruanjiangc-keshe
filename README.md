@@ -1,5 +1,12 @@
 ﻿# 高校招生宣传小程序（前端 + 后端全栈源码）
 
+[![Vue 3](https://img.shields.io/badge/Vue-3.4-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+[![uni-app](https://img.shields.io/badge/uni--app-3.0-2B9939)](https://uniapp.dcloud.net.cn/)
+[![Java](https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.2.0-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![MyBatis-Plus](https://img.shields.io/badge/MyBatis--Plus-3.5.5-2F74C0)](https://baomidou.com/)
+[![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?logo=mysql&logoColor=white)](https://www.mysql.com/)
+
 面向高校招生宣传与高三考生升学咨询场景的四角色微信小程序系统，包含 **uni-app + Vue 3 微信小程序前端** 与 **Spring Boot 3.2 + MyBatis-Plus + MySQL 8.0 后端服务**。
 
 ---
