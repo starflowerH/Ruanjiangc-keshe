@@ -163,6 +163,18 @@ CREATE TABLE IF NOT EXISTS forum_sensitive_word (
   UNIQUE KEY `uk_sensitive_word` (`word`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='论坛屏蔽词';
 
+CREATE TABLE IF NOT EXISTS system_config (
+  `config_key` varchar(64) NOT NULL,
+  `config_value` varchar(255) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`config_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统全局配置项';
+
+INSERT IGNORE INTO system_config (`config_key`, `config_value`, `description`)
+VALUES ('forum_post_audit_enabled', 'true', '是否开启论坛发帖审核（true=需审核，false=免审核直接发布）');
+
 -- 3) 既有表补索引（幂等）
 -- 评论列表按帖子+时间查询
 SET @idx_exists := (SELECT COUNT(*) FROM information_schema.STATISTICS

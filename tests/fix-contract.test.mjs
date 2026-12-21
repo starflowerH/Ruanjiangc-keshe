@@ -70,9 +70,9 @@ test('grant check re-validates volunteer APPROVED status in real time', () => {
   assert.match(source, /!"APPROVED"\.equals\(volunteer\.getStatus\(\)\)[\s\S]*return null/)
 })
 
-test('self-review and appeal re-check compare by openid subject', () => {
+test('appeal re-check compares by openid subject while authorized moderators can review own posts', () => {
   const source = read('backend/src/main/java/com/demo/miniprogram/service/ForumModerationService.java')
-  assert.match(source, /sameOpenidAsAuthor\(post, reviewerOpenid\)/)
+  assert.doesNotMatch(source, /不能审核或设置自己的帖子/)
   assert.match(source, /isSameSubject\(report\.getReviewerId\(\), report\.getReviewerType\(\), reviewerId, userType\)/)
 })
 
@@ -193,7 +193,7 @@ test('JWT filter decodes percent-encoded traversal variants', () => {
 test('custom navbar pages adapt status bar height', () => {
   for (const p of ['src/pages/student/ask-question.vue', 'src/pages/common/qa-detail.vue']) {
     const source = read(p)
-    assert.match(source, /var\(--status-bar-height\)/)
+    assert.match(source, /(?:var\(--status-bar-height\)|statusBarHeight)/)
   }
 })
 
@@ -281,12 +281,16 @@ test('legacy JWT fallback resolves volunteer by any status to avoid identity-spa
 })
 
 test('cancelled volunteers see a re-apply entry on their home card', () => {
-  const source = read('src/pages/volunteer/home.vue')
-  assert.match(source, /status === 'CANCELLED'[\s\S]*重新报名/)
+  const page = read('src/pages/volunteer/home.vue')
+  assert.match(page, /VolunteerCommunityPrototype/)
+  const source = read('src/components/VolunteerCommunityPrototype.vue')
+  assert.match(source, /volunteerStatus === 'CANCELLED'[\s\S]*重新报名/)
 })
 
 test('team page explains abnormal registration status instead of raw status code', () => {
-  const source = read('src/pages/volunteer/team-view.vue')
+  const page = read('src/pages/volunteer/team-view.vue')
+  assert.match(page, /VolunteerCommunityPrototype/)
+  const source = read('src/components/VolunteerCommunityPrototype.vue')
   assert.match(source, /function statusExplain\(status\)/)
   assert.match(source, /您的志愿者资格已被取消，无法参与组队/)
   assert.match(source, /您的报名未通过审核/)

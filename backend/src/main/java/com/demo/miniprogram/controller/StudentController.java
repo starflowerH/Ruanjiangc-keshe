@@ -83,6 +83,16 @@ public class StudentController {
         student.setHighSchoolId(dto.getHighSchoolId());
         studentMapper.insert(student);
 
+        // 若注册时上传了头像，同步更新 user_wechat.avatar_url，避免下次登录/切换身份头像丢失
+        if (dto.getAvatarUrl() != null && !dto.getAvatarUrl().isBlank()) {
+            UserWechat wechat = userWechatMapper.selectById(openid);
+            if (wechat != null) {
+                wechat.setAvatarUrl(dto.getAvatarUrl());
+                wechat.setUpdatedAt(java.time.LocalDateTime.now());
+                userWechatMapper.updateById(wechat);
+            }
+        }
+
         // 身份绑定改变了 JWT 中的 relatedId，注册成功后必须签发新 Token。
         LoginVO loginVO = LoginVO.builder()
                 .token(jwtUtil.generateToken(openid, "wechat", student.getId(), "student", null))

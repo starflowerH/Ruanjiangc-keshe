@@ -40,6 +40,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     /** 无需认证的白名单 */
     private static final List<String> WHITE_LIST = List.of(
+            "/api/health",  // 健康检查(部署脚本判断后端就绪用, 不做任何数据库读写)
             "/api/auth/wx-login",
             "/api/auth/admin-login",
             "/api/auth/teacher-register",
@@ -51,6 +52,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             "/api/volunteer/by-high-school",
             "/api/university/",
             "/api/comment/list",
+            "/api/forum/audit-config",
             "/api/report/",
             "/logo/",  // 大学校徽静态资源(小程序<image>不带token, 必须放行)
             "/uploads/"  // 用户上传图片静态资源(小程序<image>不带token, 必须放行; 上传接口/api/upload/仍需登录)
@@ -67,6 +69,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         // ---- 第0层：白名单放行 ----
         if (isWhiteListed(path, request)) {
+            // 对评论列表、公开帖子详情等公开读接口，若携带有效登录令牌则静默注入身份上下文（用于回显点赞/收藏态及私密问答参与者鉴权），无令牌或无效令牌不拦截
+            if (path.startsWith("/api/comment/list") || path.matches("/api/qa/\\d+/?")) {
+                attachOptionalWechatIdentity(request);
+            }
             chain.doFilter(request, response);
             return;
         }
@@ -104,8 +110,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if ("wechat".equals(userType) && identityRole == null && relatedId != null) {
             Volunteer volunteer = volunteerMapper.selectById(relatedId);
             HighSchoolStudent student = highSchoolStudentMapper.selectById(relatedId);
-            boolean volunteerMatch = volunteer != null && openid.equals(volunteer.getOpenid());
-            boolean studentMatch = student != null && openid.equals(student.getOpenid());
+            boolean volunteerMatch = volunteer != null && openid != null && openid.equals(volunteer.getOpenid());
+            boolean studentMatch = student != null && openid != null && openid.equals(student.getOpenid());
             if (volunteerMatch ^ studentMatch) {
                 identityRole = volunteerMatch ? "volunteer" : "student";
             } else {
@@ -209,6 +215,40 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     /* ========== 私有辅助方法 ========== */
 
+    /** 白名单接口的可选身份解析（仅有效令牌时注入，不影响匿名访问） */
+    private void attachOptionalWechatIdentity(HttpServletRequest request) {
+        String token = extractToken(request);
+        if (token == null || !jwtUtil.validateToken(token)) {
+            return;
+        }
+        String openid = jwtUtil.getSubject(token);
+        String userType = jwtUtil.getUserType(token);
+        Integer relatedId = jwtUtil.getRelatedId(token);
+        String role = jwtUtil.getRole(token);
+        // 管理员/老师账号实时状态校验：禁用账号不能通过可选身份路径读取受限详情
+        if ("admin".equals(userType)) {
+            AdminUser admin = relatedId != null ? adminUserMapper.selectById(relatedId) : null;
+            if (admin == null || admin.getStatus() == null || admin.getStatus() != 1) {
+                return;
+            }
+        }
+        String identityRole = "wechat".equals(userType)
+                && ("student".equals(role) || "volunteer".equals(role))
+                ? role
+                : null;
+        if ("wechat".equals(userType) && identityRole == null) {
+            relatedId = null;
+        }
+        request.setAttribute("openid", openid);
+        request.setAttribute("userType", userType);
+        request.setAttribute("requesterRole", role);
+        request.setAttribute("requesterId", relatedId);
+        request.setAttribute("relatedType", identityRole);
+        if (relatedId != null) {
+            request.setAttribute("relatedId", relatedId);
+        }
+    }
+
     private String extractToken(HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
@@ -221,6 +261,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         // 大学宣传资料：仅公开 GET 读取放行（GET /api/university-content/{universityId}），
         // POST /save 必须走 JWT 解析 + @RequireRole("TEACHER")，防止老师保存资料绕过身份注入导致 403
         if (path.matches("/api/university-content/\\d+/?") && "GET".equals(request.getMethod())) {
+            return true;
+        }
+        // 问答/论坛帖子详情：公开 GET 放行（匿名用户仅可看公开已审核帖子；一对一私密问答由 QuestionAnswerMapper.selectQADetail 结合可选身份严格隔离）
+        if (path.matches("/api/qa/\\d+/?") && "GET".equals(request.getMethod())) {
             return true;
         }
         return WHITE_LIST.stream().anyMatch(path::startsWith);

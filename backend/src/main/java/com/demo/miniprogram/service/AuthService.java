@@ -167,6 +167,9 @@ public class AuthService {
         if (student != null) {
             loginVO.setNickname(identityNickname(student.getNickname(), student.getName(), user.getNickname()));
             loginVO.setName(student.getName());
+            if (StrUtil.isNotBlank(student.getAvatarUrl())) {
+                loginVO.setAvatarUrl(student.getAvatarUrl());
+            }
             loginVO.setPhone(student.getPhone() != null ? student.getPhone() : loginPhone);
             loginVO.setHighSchoolId(student.getHighSchoolId());
             HighSchool highSchool = highSchoolMapper.selectById(student.getHighSchoolId());
@@ -239,6 +242,10 @@ public class AuthService {
      * 管理员登录（后台管理系统）
      */
     public LoginVO adminLogin(AdminLoginDTO dto) {
+        // 微信注册的老师账号仅允许通过微信授权登录，禁止走账号密码登录
+        if (dto.getUsername() != null && dto.getUsername().startsWith("teacher_")) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED, "老师账号请使用微信授权登录");
+        }
         // 查找管理员
         AdminUser admin = adminUserMapper.selectOne(
                 new LambdaQueryWrapper<AdminUser>()
@@ -301,10 +308,23 @@ public class AuthService {
             throw new BusinessException(ResultCode.NOT_FOUND, "用户不存在");
         }
 
-        // 这里可以更新用户手机号到相关表
-        // 具体逻辑根据业务需求实现
+        // 同步更新该微信关联的高中生与最新志愿者记录的手机号
+        HighSchoolStudent student = highSchoolStudentMapper.selectOne(
+                new LambdaQueryWrapper<HighSchoolStudent>()
+                        .eq(HighSchoolStudent::getOpenid, openid)
+                        .last("LIMIT 1")
+        );
+        if (student != null && StrUtil.isNotBlank(phone)) {
+            student.setPhone(phone);
+            highSchoolStudentMapper.updateById(student);
+        }
+        Volunteer volunteer = findLatestVolunteerAny(openid);
+        if (volunteer != null && StrUtil.isNotBlank(phone)) {
+            volunteer.setPhone(phone);
+            volunteerMapper.updateById(volunteer);
+        }
 
-        log.info("手机号绑定成功: openid={}, phone={}", openid, phone);
+        log.info("手机号绑定成功: openid={}, phone={}", openid, com.demo.miniprogram.security.SensitiveDataUtil.maskPhone(phone));
         return phone;
     }
 
@@ -339,7 +359,8 @@ public class AuthService {
         // 步骤4：创建管理员账号（角色为TEACHER）
         AdminUser admin = new AdminUser();
         admin.setUsername("teacher_" + openid);
-        admin.setPasswordHash(passwordEncoder.encode(openid)); // 微信openid作为密码凭证
+        // 微信登录老师不使用密码认证，写入随机不可猜测哈希，避免 openid 泄露后绕过微信登录
+        admin.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString() + ":" + System.nanoTime()));
         admin.setRole("TEACHER");
         admin.setUniversityId(dto.getUniversityId());
         admin.setName(dto.getName());
@@ -410,7 +431,9 @@ public class AuthService {
         loginVO.setUserType("admin");
         loginVO.setRole(admin.getRole());
         loginVO.setRelatedId(admin.getId());
+        loginVO.setPermissions(admin.getPermissions());
         loginVO.setUniversityId(admin.getUniversityId());
+        loginVO.setExpiresIn(jwtUtil.getExpireSeconds());
 
         // 加载大学名称
         if (admin.getUniversityId() != null) {
@@ -463,7 +486,7 @@ public class AuthService {
                     "https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=%s&secret=%s",
                     miniappAppid, miniappSecret);
 
-            HttpResponse response = HttpRequest.get(url).execute();
+            HttpResponse response = HttpRequest.get(url).timeout(10000).execute();
             JSONObject result = JSONUtil.parseObj(response.body());
 
             if (result.containsKey("errcode") && result.getInt("errcode") != 0) {
@@ -490,7 +513,7 @@ public class AuthService {
         String url = String.format("%s?appid=%s&secret=%s&js_code=%s&grant_type=authorization_code",
                 WX_LOGIN_URL, miniappAppid, miniappSecret, code);
 
-        HttpResponse response = HttpRequest.get(url).execute();
+        HttpResponse response = HttpRequest.get(url).timeout(10000).execute();
         JSONObject result = JSONUtil.parseObj(response.body());
 
         if (result.containsKey("errcode") && result.getInt("errcode") != 0) {
@@ -513,6 +536,7 @@ public class AuthService {
         body.set("code", phoneCode);
 
         HttpResponse response = HttpRequest.post(url)
+                .timeout(10000)
                 .body(body.toString())
                 .execute();
         JSONObject result = JSONUtil.parseObj(response.body());

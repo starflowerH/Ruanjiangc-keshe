@@ -163,6 +163,7 @@ const teamStatus = ref([])
 
 // 手动创建队伍弹窗
 const showCreateModal = ref(false)
+const creating = ref(false)
 const createForm = reactive({ teamName: '', highSchoolId: null, highSchoolName: '', captainVolunteerId: null, captainName: '' })
 
 const totalTeams = computed(() => {
@@ -216,7 +217,10 @@ async function handleAutoBuild() {
       try {
         const result = await adminApi.autoBuildTeams()
         uni.hideLoading()
-        uni.showToast({ title: result?.message || '组队完成', icon: 'success' })
+        const msg = typeof result === 'string'
+          ? result
+          : (result?.message || (result?.teamCount != null ? `已创建 ${result.teamCount} 支队伍` : '组队完成'))
+        uni.showToast({ title: msg, icon: 'success' })
         await loadData()
       } catch (e) {
         uni.hideLoading()
@@ -252,8 +256,8 @@ function onCreateHighSchoolSelect(school) {
 }
 
 function onCreateCaptainChange(e) {
-  const index = e.detail.value
-  if (index === 0) {
+  const index = Number(e.detail.value)
+  if (!index) {
     createForm.captainVolunteerId = null
     createForm.captainName = ''
     return
@@ -266,6 +270,7 @@ function onCreateCaptainChange(e) {
 }
 
 async function handleCreateTeam() {
+  if (creating.value) return
   if (!createForm.teamName.trim()) {
     uni.showToast({ title: '请输入队伍名称', icon: 'none' })
     return
@@ -274,6 +279,7 @@ async function handleCreateTeam() {
     uni.showToast({ title: '请选择目标高中', icon: 'none' })
     return
   }
+  creating.value = true
   uni.showLoading({ title: '创建中...' })
   try {
     await adminApi.createTeacherTeam({
@@ -288,6 +294,8 @@ async function handleCreateTeam() {
   } catch (e) {
     uni.hideLoading()
     uni.showToast({ title: e.message || '创建失败', icon: 'none' })
+  } finally {
+    creating.value = false
   }
 }
 
@@ -532,19 +540,6 @@ function goToDetail(team) {
     font-size: 28rpx; color: #333; box-sizing: border-box;
   }
 
-  &-picker {
-    height: 88rpx; background: #f8f9fc; border: 2rpx solid #eef0f6;
-    border-radius: 16rpx; padding: 0 24rpx;
-    display: flex; align-items: center; justify-content: space-between;
-  }
-
-  &-picker-text {
-    font-size: 28rpx; color: #333;
-    &--empty { color: #c0c4cc; }
-  }
-
-  &-picker-arrow { font-size: 32rpx; color: #c0c4cc; }
-
   &-actions { display: flex; gap: 20rpx; margin-top: 32rpx; width: 100%; }
 
   &-btn {
@@ -557,4 +552,17 @@ function goToDetail(team) {
     &--confirm { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; }
   }
 }
+
+.team-manage__picker {
+  height: 88rpx; background: #f8f9fc; border: 2rpx solid #eef0f6;
+  border-radius: 16rpx; padding: 0 24rpx;
+  display: flex; align-items: center; justify-content: space-between;
+}
+
+.team-manage__picker-text {
+  font-size: 28rpx; color: #333;
+  &--empty { color: #c0c4cc; }
+}
+
+.team-manage__picker-arrow { font-size: 32rpx; color: #c0c4cc; }
 </style>

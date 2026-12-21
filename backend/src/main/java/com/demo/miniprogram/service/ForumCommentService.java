@@ -3,12 +3,14 @@ package com.demo.miniprogram.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.demo.miniprogram.common.BusinessException;
 import com.demo.miniprogram.dto.CommentDTO;
+import com.demo.miniprogram.entity.AdminUser;
 import com.demo.miniprogram.entity.ForumComment;
 import com.demo.miniprogram.entity.ForumCommentLike;
 import com.demo.miniprogram.entity.HighSchoolStudent;
 import com.demo.miniprogram.entity.QuestionAnswer;
 import com.demo.miniprogram.entity.Volunteer;
 import com.demo.miniprogram.entity.UserWechat;
+import com.demo.miniprogram.mapper.AdminUserMapper;
 import com.demo.miniprogram.mapper.ForumCommentMapper;
 import com.demo.miniprogram.mapper.HighSchoolStudentMapper;
 import com.demo.miniprogram.mapper.QuestionAnswerMapper;
@@ -20,8 +22,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.stream.Collectors;
@@ -39,6 +43,7 @@ public class ForumCommentService {
     private final HighSchoolStudentMapper studentMapper;
     private final VolunteerMapper volunteerMapper;
     private final UserWechatMapper userWechatMapper;
+    private final AdminUserMapper adminUserMapper;
     private final NotificationService notificationService;
     private final ForumModerationService forumModerationService;
 
@@ -57,11 +62,12 @@ public class ForumCommentService {
             throw new BusinessException("帖子不存在或已下架");
         }
 
-        // 如果是回复某条评论，验证父评论是否存在
+        // 如果是回复某条评论，验证父评论是否存在且未被隐藏
         if (dto.getParentId() != null) {
             ForumComment parentComment = commentMapper.selectById(dto.getParentId());
-            if (parentComment == null || !parentComment.getPostId().equals(dto.getPostId())) {
-                throw new BusinessException("父评论不存在");
+            if (parentComment == null || !parentComment.getPostId().equals(dto.getPostId())
+                    || !"VISIBLE".equals(parentComment.getStatus())) {
+                throw new BusinessException("父评论不存在或已隐藏");
             }
         }
 
@@ -78,7 +84,7 @@ public class ForumCommentService {
         Integer postAuthorId = post.getAskerVolunteerId() != null ? post.getAskerVolunteerId() : post.getAskerStudentId();
         String postAuthorType = post.getAskerVolunteerId() != null ? "volunteer" : "student";
 
-        if (postAuthorId != null && !postAuthorId.equals(userId)) {
+        if (postAuthorId != null && !(postAuthorId.equals(userId) && postAuthorType.equals(userType))) {
             String title = post.getTitle() != null ? post.getTitle() :
                     (post.getQuestionContent() != null ? post.getQuestionContent().substring(0, Math.min(post.getQuestionContent().length(), 20)) : "新评论");
             notificationService.createCommentNotification(postAuthorId, postAuthorType, title, post.getId());
@@ -87,7 +93,7 @@ public class ForumCommentService {
         // 如果是回复某条评论，通知被回复的人
         if (dto.getParentId() != null) {
             ForumComment parentComment = commentMapper.selectById(dto.getParentId());
-            if (parentComment != null && !parentComment.getUserId().equals(userId)) {
+            if (parentComment != null && !(parentComment.getUserId().equals(userId) && userType.equals(parentComment.getUserType()))) {
                 String title = post.getTitle() != null ? post.getTitle() :
                         (post.getQuestionContent() != null ? post.getQuestionContent().substring(0, Math.min(post.getQuestionContent().length(), 20)) : "回复");
                 notificationService.createReplyCommentNotification(parentComment.getUserId(), parentComment.getUserType(), title, post.getId());
@@ -116,8 +122,9 @@ public class ForumCommentService {
                .orderByAsc(ForumComment::getCreatedAt);
         List<ForumComment> comments = commentMapper.selectList(wrapper);
 
-        // 批量加载评论者姓名（消除逐条查询用户造成的 N+1）
-        Map<String, String> userNameMap = loadUserNames(comments);
+        // 批量加载评论者姓名与归一化身份（消除 N+1，兼容历史 wechat/admin 评论）
+        Map<String, String> userTypeMap = new java.util.HashMap<>();
+        Map<String, String> userNameMap = loadUserNames(comments, userTypeMap);
         Map<Integer, Long> likeCounts = new java.util.HashMap<>();
         Set<Integer> likedCommentIds = new java.util.HashSet<>();
         if (!comments.isEmpty()) {
@@ -125,17 +132,23 @@ public class ForumCommentService {
                     .in(ForumCommentLike::getCommentId, comments.stream().map(ForumComment::getId).collect(Collectors.toList())));
             for (ForumCommentLike like : likes) {
                 likeCounts.merge(like.getCommentId(), 1L, Long::sum);
-                if (like.getUserId().equals(currentUserId) && like.getUserType().equals(currentUserType)) likedCommentIds.add(like.getCommentId());
+                if (Objects.equals(like.getUserId(), currentUserId) && Objects.equals(like.getUserType(), currentUserType)) {
+                    likedCommentIds.add(like.getCommentId());
+                }
             }
         }
+
+        Map<Integer, ForumComment> commentById = comments.stream()
+                .collect(Collectors.toMap(ForumComment::getId, c -> c, (a, b) -> a));
 
         // 转换为 VO
         List<CommentVO> voList = comments.stream().map(c -> {
             CommentVO vo = new CommentVO();
+            String key = c.getUserId() + ":" + c.getUserType();
             vo.setId(c.getId());
             vo.setPostId(c.getPostId());
             vo.setUserId(c.getUserId());
-            vo.setUserType(c.getUserType());
+            vo.setUserType(userTypeMap.getOrDefault(key, c.getUserType()));
             vo.setContent(c.getContent());
             vo.setParentId(c.getParentId());
             vo.setCreatedAt(c.getCreatedAt());
@@ -143,31 +156,32 @@ public class ForumCommentService {
             vo.setLiked(likedCommentIds.contains(c.getId()));
 
             // 获取评论者姓名（批量缓存）
-            vo.setUserName(userNameMap.getOrDefault(c.getUserId() + ":" + c.getUserType(), "未知用户"));
+            vo.setUserName(userNameMap.getOrDefault(key, "未知用户"));
 
-            // 获取父评论者姓名
+            // 获取父评论者姓名（若父评论已被举报隐藏，保留可见回复并标注原评论已隐藏）
             if (c.getParentId() != null) {
-                ForumComment parent = comments.stream()
-                        .filter(p -> p.getId().equals(c.getParentId()))
-                        .findFirst()
-                        .orElse(null);
+                ForumComment parent = commentById.get(c.getParentId());
                 if (parent != null) {
                     vo.setParentUserName(userNameMap.getOrDefault(parent.getUserId() + ":" + parent.getUserType(), "未知用户"));
+                } else {
+                    vo.setParentUserName("原评论已隐藏");
                 }
             }
 
             return vo;
         }).collect(Collectors.toList());
 
-        // 构建树形结构
+        // 构建树形结构：仅将父评论仍在可见集合中的回复挂到父节点下；
+        // 若父评论已被举报隐藏，其可见子回复自动提升为顶层展示，确保 commentCount 与前端可见评论数完全一致。
+        Set<Integer> visibleIds = commentById.keySet();
         Map<Integer, List<CommentVO>> parentMap = voList.stream()
-                .filter(c -> c.getParentId() != null)
+                .filter(c -> c.getParentId() != null && visibleIds.contains(c.getParentId()))
                 .collect(Collectors.groupingBy(CommentVO::getParentId));
 
         voList.forEach(c -> c.setChildren(parentMap.getOrDefault(c.getId(), new ArrayList<>())));
 
         return voList.stream()
-                .filter(c -> c.getParentId() == null)
+                .filter(c -> c.getParentId() == null || !visibleIds.contains(c.getParentId()))
                 .collect(Collectors.toList());
     }
 
@@ -258,7 +272,7 @@ public class ForumCommentService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> toggleLike(Integer commentId, Integer userId, String userType) {
         ForumComment comment = commentMapper.selectById(commentId);
-        if (comment == null) throw new BusinessException("评论不存在");
+        if (comment == null || !"VISIBLE".equals(comment.getStatus())) throw new BusinessException("评论不存在或已隐藏");
         LambdaQueryWrapper<ForumCommentLike> query = new LambdaQueryWrapper<ForumCommentLike>()
                 .eq(ForumCommentLike::getCommentId, commentId)
                 .eq(ForumCommentLike::getUserId, userId)
@@ -270,7 +284,11 @@ public class ForumCommentService {
             like.setCommentId(commentId);
             like.setUserId(userId);
             like.setUserType(userType);
-            commentLikeMapper.insert(like);
+            try {
+                commentLikeMapper.insert(like);
+            } catch (org.springframework.dao.DuplicateKeyException ignored) {
+                // 并发重复点赞保持幂等
+            }
             liked = true;
         } else {
             commentLikeMapper.deleteById(existing.getId());
@@ -290,37 +308,54 @@ public class ForumCommentService {
      * 按 volunteer → student 顺序解析，保证历史评论作者名不显示"未知用户"。
      */
     private Map<String, String> loadUserNames(List<ForumComment> comments) {
+        return loadUserNames(comments, null);
+    }
+
+    private Map<String, String> loadUserNames(List<ForumComment> comments, Map<String, String> resolvedTypes) {
         Map<String, String> result = new java.util.HashMap<>();
         if (comments == null || comments.isEmpty()) {
             return result;
         }
-        List<Integer> volunteerIds = new ArrayList<>();
-        List<Integer> studentIds = new ArrayList<>();
-        Set<String> seen = new java.util.HashSet<>();
+        Set<Integer> volunteerIds = new HashSet<>();
+        Set<Integer> studentIds = new HashSet<>();
+        Set<Integer> adminIds = new HashSet<>();
+        Set<Integer> legacyWechatIds = new HashSet<>();
         for (ForumComment c : comments) {
-            String key = c.getUserId() + ":" + c.getUserType();
-            if (!seen.add(key)) continue;
-            if ("volunteer".equals(c.getUserType()) || "wechat".equals(c.getUserType())) {
+            if (c.getUserId() == null) continue;
+            if ("volunteer".equals(c.getUserType())) {
                 volunteerIds.add(c.getUserId());
+            } else if ("wechat".equals(c.getUserType())) {
+                volunteerIds.add(c.getUserId());
+                legacyWechatIds.add(c.getUserId());
             } else if ("student".equals(c.getUserType())) {
                 studentIds.add(c.getUserId());
+            } else if ("admin".equals(c.getUserType())) {
+                adminIds.add(c.getUserId());
             }
         }
-        if (!volunteerIds.isEmpty()) {
-            Map<Integer, Volunteer> volunteers = volunteerMapper.selectBatchIds(volunteerIds).stream()
-                    .collect(Collectors.toMap(Volunteer::getId, v -> v));
-            for (Integer id : volunteerIds) {
-                Volunteer v = volunteers.get(id);
-                if (v != null) {
-                    // 志愿者统一显示报名真名（与登录/资料页一致）
-                    result.put(id + ":volunteer", v.getName() != null ? v.getName() : "未知用户");
-                    result.put(id + ":wechat", v.getName() != null ? v.getName() : "未知用户");
+        Map<Integer, Volunteer> volunteers = volunteerIds.isEmpty() ? Map.of()
+                : volunteerMapper.selectBatchIds(volunteerIds).stream()
+                .collect(Collectors.toMap(Volunteer::getId, v -> v, (a, b) -> a));
+        for (Integer id : volunteerIds) {
+            Volunteer v = volunteers.get(id);
+            if (v != null) {
+                String name = v.getName() != null ? v.getName() : "未知用户";
+                result.put(id + ":volunteer", name);
+                result.put(id + ":wechat", name);
+                if (resolvedTypes != null) {
+                    resolvedTypes.put(id + ":wechat", "volunteer");
                 }
+            }
+        }
+        // 历史 wechat 评论若未命中志愿者表，回退查询高中生表（与 getUserName 语义一致）
+        for (Integer id : legacyWechatIds) {
+            if (!volunteers.containsKey(id)) {
+                studentIds.add(id);
             }
         }
         if (!studentIds.isEmpty()) {
             Map<Integer, HighSchoolStudent> students = studentMapper.selectBatchIds(studentIds).stream()
-                    .collect(Collectors.toMap(HighSchoolStudent::getId, s -> s));
+                    .collect(Collectors.toMap(HighSchoolStudent::getId, s -> s, (a, b) -> a));
             for (Integer id : studentIds) {
                 HighSchoolStudent s = students.get(id);
                 if (s != null) {
@@ -328,11 +363,24 @@ public class ForumCommentService {
                             ? s.getNickname()
                             : (s.getName() != null && !s.getName().isBlank() ? s.getName() : "学生" + s.getId());
                     result.put(id + ":student", name);
-                    result.put(id + ":wechat", name);
+                    if (!result.containsKey(id + ":wechat")) {
+                        result.put(id + ":wechat", name);
+                        if (resolvedTypes != null) {
+                            resolvedTypes.put(id + ":wechat", "student");
+                        }
+                    }
                 }
             }
         }
-        // 历史 wechat 评论的作者若两边都查不到（如 user_id 是 admin 空间），保持原 getUserName 语义返回未知
+        if (!adminIds.isEmpty()) {
+            Map<Integer, AdminUser> admins = adminUserMapper.selectBatchIds(adminIds).stream()
+                    .collect(Collectors.toMap(AdminUser::getId, a -> a, (a, b) -> a));
+            for (Integer id : adminIds) {
+                AdminUser a = admins.get(id);
+                String name = (a != null && a.getName() != null && !a.getName().isBlank()) ? a.getName() : "管理员";
+                result.put(id + ":admin", name);
+            }
+        }
         return result;
     }
 

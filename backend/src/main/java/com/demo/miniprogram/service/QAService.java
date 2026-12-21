@@ -42,6 +42,7 @@ public class QAService {
     private final QuestionAnswerMapper qaMapper;
     private final HighSchoolStudentMapper studentMapper;
     private final VolunteerMapper volunteerMapper;
+    private final VolunteerHighSchoolMapper volunteerHighSchoolMapper;
     private final NotificationService notificationService;
     private final QaLikeMapper qaLikeMapper;
     private final QaFavoriteMapper qaFavoriteMapper;
@@ -85,13 +86,19 @@ public class QAService {
             if (volunteer == null || !"APPROVED".equals(volunteer.getStatus())) {
                 throw new BusinessException("该学长/学姐暂不可提问");
             }
-            // 指定提问时，校验提问学生高中与志愿者目标高中一致（学生高中为空时不强制）
+            // 指定提问时，校验提问学生高中与志愿者目标高中一致（兼容多高中分配表 volunteer_high_school；学生高中为空时不强制）
             if ("student".equals(askerType)) {
                 HighSchoolStudent student = studentMapper.selectById(askerId);
                 Integer studentHighSchoolId = student != null ? student.getHighSchoolId() : null;
-                if (studentHighSchoolId != null
-                        && !studentHighSchoolId.equals(volunteer.getTargetHighSchoolId())) {
-                    throw new BusinessException("只能向前往您所在高中的学长学姐提问");
+                if (studentHighSchoolId != null) {
+                    boolean matched = studentHighSchoolId.equals(volunteer.getTargetHighSchoolId());
+                    if (!matched) {
+                        List<Integer> assignedHs = volunteerHighSchoolMapper.selectHighSchoolIdsByVolunteerId(volunteer.getId());
+                        matched = assignedHs != null && assignedHs.contains(studentHighSchoolId);
+                    }
+                    if (!matched) {
+                        throw new BusinessException("只能向前往您所在高中的学长学姐提问");
+                    }
                 }
             }
             qa.setTargetVolunteerId(dto.getTargetVolunteerId());
@@ -106,13 +113,18 @@ public class QAService {
             qa.setIsFeatured(0);
         }
         if (qa.getTargetVolunteerId() != null) {
-            // 指定学长学姐的一对一提问：私密待审核，不进入精选/公开列表，由管理员审核通过后再公开
+            // 指定学长学姐的一对一提问：私密待回答，绝不公开进入论坛列表
+            qa.setAuditStatus("PENDING");
+            qa.setIsPublic(0);
+        } else if (forumModerationService.isForumPostAuditEnabled()) {
+            // 论坛发帖（已开启审核模式）：屏蔽词校验通过后进入审核队列
             qa.setAuditStatus("PENDING");
             qa.setIsPublic(0);
         } else {
-            // 论坛发帖：屏蔽词校验通过后仍需本校审核员审核。
-            qa.setAuditStatus("PENDING");
-            qa.setIsPublic(0);
+            // 论坛发帖（已关闭审核模式）：屏蔽词校验通过后免审核直接公开发布
+            qa.setAuditStatus("APPROVED");
+            qa.setIsPublic(1);
+            qa.setReviewedAt(LocalDateTime.now());
         }
         qaMapper.insert(qa);
 
@@ -236,7 +248,13 @@ public class QAService {
                                      String category,
                                      Integer universityId) {
         Page<QAVO> page = new Page<>(queryDTO.getPage(), queryDTO.getSize());
-        return qaMapper.selectQAPage(page, askerStudentId, targetVolunteerId, universityId, auditStatus, isPublic, category);
+        return qaMapper.selectQAPage(page, askerStudentId, targetVolunteerId, universityId, auditStatus, isPublic, category, null);
+    }
+
+    /** 分页查询待审核的公开论坛帖子（排除一对一私密提问） */
+    public IPage<QAVO> listPendingForumQuestions(PageQueryDTO queryDTO) {
+        Page<QAVO> page = new Page<>(queryDTO.getPage(), queryDTO.getSize());
+        return qaMapper.selectQAPage(page, null, null, null, "PENDING", null, null, Boolean.TRUE);
     }
 
     /** Returns only public forum posts that have been marked as featured. */
@@ -336,14 +354,14 @@ public class QAService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void auditQuestion(AuditDTO auditDTO) {
+        auditQuestion(auditDTO, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void auditQuestion(AuditDTO auditDTO, Integer adminId) {
         QuestionAnswer qa = qaMapper.selectById(auditDTO.getId());
         if (qa == null) {
             throw new BusinessException(ResultCode.NOT_FOUND, "问答记录不存在");
-        }
-
-        // 审核状态机：仅 PENDING 可被审核，防止重复审核覆盖已通过/已拒绝的结果
-        if (!"PENDING".equals(qa.getAuditStatus())) {
-            throw new BusinessException(ResultCode.AUDIT_STATUS_ERROR, "该问答已审核，不能重复审核");
         }
 
         // 审核状态校验
@@ -352,19 +370,35 @@ public class QAService {
             throw new BusinessException(ResultCode.PARAM_ERROR, "无效的审核状态: " + status);
         }
 
-        qa.setAuditStatus(status);
+        // 一对一私密问答（targetVolunteerId 非空）即使审核通过也绝不公开，仅参与者可见
+        int nextPublic = ("APPROVED".equals(status) && qa.getTargetVolunteerId() == null) ? 1 : 0;
 
-        if ("APPROVED".equals(auditDTO.getStatus())) {
-            // 一对一私密问答（targetVolunteerId 非空）即使审核通过也绝不公开，
-            // 仅参与者可见，防止私密提问内容被公开泄露
-            qa.setIsPublic(qa.getTargetVolunteerId() != null ? 0 : 1);
-        } else {
-            qa.setIsPublic(0);
+        // 原子条件更新防并发双审覆盖：仅 PENDING 状态允许更新
+        int affected = qaMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<QuestionAnswer>()
+                .eq(QuestionAnswer::getId, auditDTO.getId())
+                .eq(QuestionAnswer::getAuditStatus, "PENDING")
+                .set(QuestionAnswer::getAuditStatus, status)
+                .set(QuestionAnswer::getIsPublic, nextPublic)
+                .set(QuestionAnswer::getReviewedAt, LocalDateTime.now())
+                .set(adminId != null, QuestionAnswer::getReviewedByAdminId, adminId));
+        if (affected == 0) {
+            throw new BusinessException(ResultCode.AUDIT_STATUS_ERROR, "该问答已审核，不能重复审核");
         }
-        qa.setReviewedAt(LocalDateTime.now());
 
-        qaMapper.updateById(qa);
-        log.info("问答审核完成: qaId={}, status={}", auditDTO.getId(), auditDTO.getStatus());
+        // 审核结果同步通知作者（与论坛工作台 reviewPost 保持一致）
+        Integer authorId = qa.getAskerVolunteerId() != null ? qa.getAskerVolunteerId() : qa.getAskerStudentId();
+        String authorType = qa.getAskerVolunteerId() != null ? "volunteer" : "student";
+        if (authorId != null && qa.getTargetVolunteerId() == null) {
+            String title = qa.getTitle() != null && !qa.getTitle().isBlank() ? qa.getTitle() : "论坛帖子";
+            if ("APPROVED".equals(status)) {
+                notificationService.createSystemNotification(authorId, authorType, "帖子审核通过",
+                        "你的帖子\"" + title + "\"已通过审核并公开", qa.getId(), "post", title);
+            } else {
+                notificationService.createSystemNotification(authorId, authorType, "帖子审核未通过",
+                        "你的帖子\"" + title + "\"未通过审核，请修改后重新发布", qa.getId(), "post", title);
+            }
+        }
+        log.info("问答审核完成: qaId={}, status={}, adminId={}", auditDTO.getId(), auditDTO.getStatus(), adminId);
     }
 
     /**

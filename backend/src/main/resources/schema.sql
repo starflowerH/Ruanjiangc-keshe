@@ -1,5 +1,5 @@
 -- 高校招生宣传小程序 - 数据库初始化脚本
--- 完整建库脚本：19 张当前业务表（已排除废弃表：user/school_info/question/answer/like_record/favorite/school_wiki/youtube 旧版）
+-- 完整建库脚本：27 张当前业务表（含广东生源录取分数线表；已排除废弃表：user/school_info/question/answer/like_record/favorite/school_wiki/youtube 旧版）
 CREATE DATABASE IF NOT EXISTS miniprogram DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_unicode_ci;
 USE miniprogram;
 
@@ -14,6 +14,8 @@ CREATE TABLE university (
   `name` varchar(128) NOT NULL COMMENT '高校名称',
   `province` varchar(20) DEFAULT NULL COMMENT '所在省份',
   `city` varchar(20) DEFAULT NULL COMMENT '所在城市',
+  `level` varchar(10) DEFAULT NULL COMMENT '办学层次：本科/专科',
+  `type_name` varchar(20) DEFAULT NULL COMMENT '院校类型：综合/理工/师范/医药等',
   `logo_url` varchar(512) DEFAULT NULL COMMENT '高校Logo链接',
   `description` text DEFAULT NULL COMMENT '高校简介/宣传资料',
   `created_at` datetime DEFAULT current_timestamp() COMMENT '创建时间',
@@ -161,6 +163,8 @@ CREATE TABLE promo_team (
   `high_school_id` int(11) DEFAULT NULL,
   `university_id` int(11) DEFAULT NULL,
   `captain_volunteer_id` int(11) DEFAULT NULL COMMENT '队长志愿者ID',
+  `captain_contact_phone` varchar(20) DEFAULT NULL COMMENT '队长对外通讯手机号',
+  `captain_contact_wechat` varchar(64) DEFAULT NULL COMMENT '队长对外通讯微信号',
   `description` varchar(500) DEFAULT NULL COMMENT '队伍简介',
   `created_at` datetime DEFAULT current_timestamp() COMMENT '创建时间',
   PRIMARY KEY (`id`),
@@ -453,3 +457,34 @@ CREATE TABLE notification (
   KEY `idx_created_at` (`created_at`),
   KEY `idx_user_type_created` (`user_id`, `user_type`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='通知表';
+
+-- 大学录取分数线表（广东生源，掌上高考真实数据）
+DROP TABLE IF EXISTS university_score_line;
+CREATE TABLE university_score_line (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `university_id` int(11) NOT NULL COMMENT '关联 university.id',
+  `year` int(11) NOT NULL COMMENT '年份',
+  `local_type` varchar(32) DEFAULT NULL COMMENT '科类：物理类/历史类',
+  `local_batch` varchar(64) DEFAULT NULL COMMENT '批次：本科批/专科批/本科提前批',
+  `min_score` int(11) DEFAULT NULL COMMENT '最低分',
+  `min_section` int(11) DEFAULT NULL COMMENT '最低位次',
+  `filing` int(11) DEFAULT NULL COMMENT '投档线',
+  `avg_score` int(11) DEFAULT NULL COMMENT '平均分',
+  `created_at` datetime DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_university_year` (`university_id`, `year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='大学录取分数线表';
+
+-- 系统全局配置表（帖子审核开关等）
+DROP TABLE IF EXISTS system_config;
+CREATE TABLE system_config (
+  `config_key` varchar(64) NOT NULL,
+  `config_value` varchar(255) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `updated_by` int(11) DEFAULT NULL,
+  `updated_at` datetime NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`config_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统全局配置项';
+
+INSERT INTO system_config (`config_key`, `config_value`, `description`)
+VALUES ('forum_post_audit_enabled', 'true', '是否开启论坛发帖审核（true=需审核，false=免审核直接发布）');

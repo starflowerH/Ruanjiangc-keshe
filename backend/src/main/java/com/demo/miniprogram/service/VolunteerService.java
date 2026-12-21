@@ -64,6 +64,8 @@ public class VolunteerService {
     private final TeamRoleApplicationMapper roleApplicationMapper;
     private final TeamOverrideMapper teamOverrideMapper;
     private final ForumModeratorGrantMapper forumModeratorGrantMapper;
+    private final PromotionManagerGrantMapper promotionManagerGrantMapper;
+    private final NotificationService notificationService;
     // 事务模板：buildSingleTeam 为同类自调用（线程池内），@Transactional 不经过代理（历史坑），
     // 由 buildTeams 显式事务模板包裹，保证每个组合独立事务
     private final TransactionTemplate transactionTemplate;
@@ -167,9 +169,9 @@ public class VolunteerService {
         volunteer.setEmail(email.isEmpty() ? null : email);
         volunteer.setUniversityId(dto.getUniversityId());
         volunteer.setGrade(dto.getGrade());
-        volunteer.setMajor(dto.getMajor());
+        volunteer.setMajor(dto.getMajor() != null ? dto.getMajor().trim() : null);
         volunteer.setTargetHighSchoolId(dto.getTargetHighSchoolId());
-        volunteer.setIsCaptainApplicant(dto.getIsCaptainApplicant());
+        volunteer.setIsCaptainApplicant(dto.getIsCaptainApplicant() != null ? dto.getIsCaptainApplicant() : 0);
         volunteer.setStatus("PENDING"); // 默认待审核
         volunteerMapper.insert(volunteer);
 
@@ -232,20 +234,28 @@ public class VolunteerService {
             throw new BusinessException(ResultCode.FORBIDDEN, "无权审核其他大学的报名");
         }
 
-        // 状态校验：只能审核待处理的报名
-        if (!"PENDING".equals(volunteer.getStatus())) {
-            throw new BusinessException(ResultCode.AUDIT_STATUS_ERROR, "该报名已审核，请勿重复操作");
-        }
-
         // 审核状态校验
         String status = auditDTO.getStatus();
         if (!"APPROVED".equals(status) && !"REJECTED".equals(status)) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "无效的审核状态: " + status);
         }
 
-        // 更新审核状态
-        volunteer.setStatus(status);
-        volunteerMapper.updateById(volunteer);
+        // 原子条件更新防并发双审覆盖
+        int affected = volunteerMapper.update(null, new LambdaUpdateWrapper<Volunteer>()
+                .eq(Volunteer::getId, auditDTO.getId())
+                .eq(Volunteer::getStatus, "PENDING")
+                .set(Volunteer::getStatus, status));
+        if (affected == 0) {
+            throw new BusinessException(ResultCode.AUDIT_STATUS_ERROR, "该报名已审核，请勿重复操作");
+        }
+
+        notificationService.createSystemNotification(
+                volunteer.getId(), "volunteer",
+                "APPROVED".equals(status) ? "志愿者报名通过" : "志愿者报名未通过",
+                "APPROVED".equals(status)
+                        ? "您的志愿者报名已通过审核，现在可以参与组队宣传与答疑了"
+                        : "您的志愿者报名未通过审核，可修改信息后重新提交报名",
+                volunteer.getId(), "volunteer", "志愿者审核");
 
         log.info("志愿者审核完成: id={}, status={}, auditorId={}",
                 auditDTO.getId(), auditDTO.getStatus(), adminUniversityId);
@@ -326,36 +336,18 @@ public class VolunteerService {
             log.info("取消志愿者后移出队伍: volunteerId={}, teamId={}", volunteerId, member.getTeamId());
         }
 
-        // 自动/手动组队成员清理：无 team_member 记录，写 OUT override 到其组合派生队伍
-        // （组合 = university_id + target_high_school_id），防止取消后仍被视为成员。
-        // 先删旧 override 再写 OUT：该志愿者若已有 IN 覆盖（老师指定入队），
-        // 不删则 OUT 写入会被"已有记录"跳过（upsertOverride 语义），取消即失效
-        if (volunteer.getUniversityId() != null && volunteer.getTargetHighSchoolId() != null) {
-            List<PromoTeam> comboTeams = promoTeamMapper.selectList(
-                    new LambdaQueryWrapper<PromoTeam>()
-                            .eq(PromoTeam::getUniversityId, volunteer.getUniversityId())
-                            .eq(PromoTeam::getHighSchoolId, volunteer.getTargetHighSchoolId())
-            );
-            for (PromoTeam comboTeam : comboTeams) {
-                teamOverrideMapper.delete(
-                        new LambdaQueryWrapper<TeamOverride>()
-                                .eq(TeamOverride::getPromoTeamId, comboTeam.getId())
-                                .eq(TeamOverride::getVolunteerId, volunteerId));
-                TeamOverride out = new TeamOverride();
-                out.setPromoTeamId(comboTeam.getId());
-                out.setVolunteerId(volunteerId);
-                out.setAction("OUT");
-                teamOverrideMapper.insert(out);
-                log.info("取消志愿者后写 OUT override: volunteerId={}, teamId={}", volunteerId, comboTeam.getId());
-            }
-        }
+        // 清理该志愿者在任意队伍的 IN 覆盖（包含跨高中/无目标高中被老师手动加队的情况，防止取消后成为幽灵队员）
+        teamOverrideMapper.delete(
+                new LambdaQueryWrapper<TeamOverride>()
+                        .eq(TeamOverride::getVolunteerId, volunteerId)
+                        .eq(TeamOverride::getAction, "IN"));
 
-        // 清理队长引用（自动组队与自由组队都可能产生，统一清空留待老师指定）
-        // 注意：必须用 LambdaUpdateWrapper.set(..., null) 显式置空，
-        // updateById 默认更新策略会跳过 null 字段，导致队长位无法真正清空（历史坑，见 removeMemberFromTeam）
+        // 清理队长引用并同步清空前队长联系方式，防止继任队长继承前队长手机号/微信号
         int clearedCaptain = promoTeamMapper.update(null, new LambdaUpdateWrapper<PromoTeam>()
                 .eq(PromoTeam::getCaptainVolunteerId, volunteerId)
-                .set(PromoTeam::getCaptainVolunteerId, null));
+                .set(PromoTeam::getCaptainVolunteerId, null)
+                .set(PromoTeam::getCaptainContactPhone, null)
+                .set(PromoTeam::getCaptainContactWechat, null));
         if (clearedCaptain > 0) {
             log.info("取消志愿者后清空队长位: volunteerId={}, captain={}",
                     volunteerId, clearedCaptain);
@@ -372,10 +364,20 @@ public class VolunteerService {
             roleApplicationMapper.updateById(app);
         }
 
-        // 取消资格后立即停用论坛审核授权（防取消后仍可审核帖子/处理举报/设置精华）
+        // 取消资格后立即停用论坛审核授权与宣传资料管理授权
         forumModeratorGrantMapper.update(null, new LambdaUpdateWrapper<com.demo.miniprogram.entity.ForumModeratorGrant>()
                 .eq(com.demo.miniprogram.entity.ForumModeratorGrant::getVolunteerId, volunteerId)
                 .set(com.demo.miniprogram.entity.ForumModeratorGrant::getActive, 0));
+        promotionManagerGrantMapper.update(null, new LambdaUpdateWrapper<PromotionManagerGrant>()
+                .eq(PromotionManagerGrant::getVolunteerId, volunteerId)
+                .set(PromotionManagerGrant::getActive, 0));
+
+        notificationService.createSystemNotification(
+                volunteerId, "volunteer", "志愿者资格已取消",
+                reason != null && !reason.isBlank()
+                        ? "您的志愿者资格已被取消，原因：" + reason
+                        : "您的志愿者资格已被取消，如有疑问请联系本校招生老师",
+                volunteerId, "volunteer", "志愿者资格变更");
     }
 
     /**
@@ -449,10 +451,17 @@ public class VolunteerService {
 
             log.info("志愿者资格已恢复: id={}, auditorId={}", volunteerId, adminUniversityId);
 
-            // 撤销取消时同步恢复论坛审核授权（与 doCancel 停用授权对称）
-            forumModeratorGrantMapper.update(null, new LambdaUpdateWrapper<com.demo.miniprogram.entity.ForumModeratorGrant>()
-                    .eq(com.demo.miniprogram.entity.ForumModeratorGrant::getVolunteerId, volunteerId)
-                    .set(com.demo.miniprogram.entity.ForumModeratorGrant::getActive, 1));
+            // 清理历史取消留下的 OUT override，避免恢复资格后通过邀请码入队被隐藏；
+            // 论坛审核/宣传资料授权不自动恢复，防止已被撤销或旧校授权借撤销取消越权复活（需由老师/超管按需重新授权）。
+            teamOverrideMapper.delete(
+                    new LambdaQueryWrapper<TeamOverride>()
+                            .eq(TeamOverride::getVolunteerId, volunteerId)
+                            .eq(TeamOverride::getAction, "OUT"));
+
+            notificationService.createSystemNotification(
+                    volunteerId, "volunteer", "志愿者资格已恢复",
+                    "您的志愿者资格已恢复，请重新加入队伍或联系老师安排",
+                    volunteerId, "volunteer", "志愿者资格变更");
         } catch (org.springframework.dao.DeadlockLoserDataAccessException e) {
             // 兜底：理论上已通过统一锁定顺序消除死锁，此处防止极端场景返回 500
             throw new BusinessException(ResultCode.AUDIT_STATUS_ERROR, "操作冲突，请刷新后重试");
@@ -839,19 +848,25 @@ public class VolunteerService {
         if (CollUtil.isEmpty(highSchoolIds)) {
             throw new BusinessException("目标高中不能为空，至少分配一个高中");
         }
+        // 去重并过滤空值，防止重复 ID 撞唯一键报错
+        List<Integer> distinctIds = new java.util.ArrayList<>(new java.util.LinkedHashSet<>(
+                highSchoolIds.stream().filter(id -> id != null).collect(Collectors.toList())));
+        if (distinctIds.isEmpty()) {
+            throw new BusinessException("目标高中不能为空，至少分配一个高中");
+        }
         // 清除旧的高中绑定
         volunteerHighSchoolMapper.deleteByVolunteerId(volunteerId);
         // 写入新的高中绑定
-        for (Integer highSchoolId : highSchoolIds) {
+        for (Integer highSchoolId : distinctIds) {
             VolunteerHighSchool vhs = new VolunteerHighSchool();
             vhs.setVolunteerId(volunteerId);
             vhs.setHighSchoolId(highSchoolId);
             volunteerHighSchoolMapper.insert(vhs);
         }
         // 同步更新 volunteer 表 target_high_school_id 为首个高中（保持兼容）
-        volunteer.setTargetHighSchoolId(highSchoolIds.get(0));
+        volunteer.setTargetHighSchoolId(distinctIds.get(0));
         volunteerMapper.updateById(volunteer);
-        log.info("志愿者 {} 高中分配已更新: {}", volunteerId, highSchoolIds);
+        log.info("志愿者 {} 高中分配已更新: {}", volunteerId, distinctIds);
     }
 
     /**
@@ -866,9 +881,19 @@ public class VolunteerService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void removeVolunteerHighSchool(Integer volunteerId, Integer highSchoolId) {
-        int deleted = volunteerHighSchoolMapper.deleteByVolunteerAndHighSchool(volunteerId, highSchoolId);
-        if (deleted == 0) {
+        List<Integer> existing = volunteerHighSchoolMapper.selectHighSchoolIdsByVolunteerId(volunteerId);
+        if (existing == null || !existing.contains(highSchoolId)) {
             throw new BusinessException(ResultCode.NOT_FOUND, "该高中绑定不存在");
+        }
+        if (existing.size() <= 1) {
+            throw new BusinessException("至少保留一个目标高中，不能删除最后一条绑定");
+        }
+        volunteerHighSchoolMapper.deleteByVolunteerAndHighSchool(volunteerId, highSchoolId);
+        Volunteer volunteer = volunteerMapper.selectById(volunteerId);
+        if (volunteer != null && highSchoolId.equals(volunteer.getTargetHighSchoolId())) {
+            Integer nextPrimary = existing.stream().filter(id -> !id.equals(highSchoolId)).findFirst().orElse(null);
+            volunteer.setTargetHighSchoolId(nextPrimary);
+            volunteerMapper.updateById(volunteer);
         }
         log.info("已删除志愿者 {} 对高中 {} 的绑定", volunteerId, highSchoolId);
     }

@@ -66,12 +66,7 @@ public class HighSchoolController {
      */
     @GetMapping("/search")
     public Result<List<HighSchool>> search(@RequestParam(defaultValue = "") String keyword) {
-        var query = new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<HighSchool>()
-                .orderByAsc(HighSchool::getProvince, HighSchool::getCity);
-        if (keyword != null && !keyword.isBlank()) {
-            query.like(HighSchool::getName, keyword);
-        }
-        query.last("LIMIT 100");
-        return Result.ok(highSchoolMapper.selectList(query));
+        String trimmed = keyword == null ? "" : keyword.trim();
+        return Result.ok(highSchoolMapper.searchByKeyword(trimmed, 200));
     }
 }

@@ -10,7 +10,7 @@
     <!-- 加载失败提示：表单为空是因为加载失败，避免老师误以为没资料并保存覆盖 -->
     <view v-else-if="loadFailed" class="promotion__load-error">
       <text class="promotion__load-error-text">⚠️ 宣传资料加载失败</text>
-      <button class="promotion__load-error-btn" @tap="loadExistingData">重新加载</button>
+      <button class="promotion__load-error-btn" @tap="verifyPermissionAndLoad">重新加载</button>
     </view>
 
     <view v-else class="promotion__body">
@@ -213,16 +213,19 @@ import { useUserStore } from '@/store/modules/user'
 import * as promotionApi from '@/api/promotion'
 import { BASE_URL } from '@/api/index'
 import { getToken } from '@/utils/auth'
+import { safeNavigateBack } from '@/utils/nav'
 
 const userStore = useUserStore()
 
 const loading = ref(true)
 const saving = ref(false)
+const uploadingCount = ref(0)
 // 加载失败标志：失败时禁止保存，防止空表单覆盖服务器已有宣传资料
 const loadFailed = ref(false)
+const managedUniversityId = ref(null)
 
 const universityName = computed(() => userStore.userInfo?.universityName || '本校')
-const universityId = computed(() => userStore.userInfo?.universityId)
+const universityId = computed(() => managedUniversityId.value || userStore.userInfo?.universityId)
 
 const form = reactive({
   logoUrl: '',
@@ -242,17 +245,23 @@ onLoad(() => {
 })
 
 async function verifyPermissionAndLoad() {
+  loading.value = true
+  loadFailed.value = false
   try {
     const status = await promotionApi.getManagerStatus()
     if (!status?.manager) {
       loading.value = false
       uni.showToast({ title: '未获得宣传资料管理权限', icon: 'none' })
-      setTimeout(() => uni.navigateBack(), 800)
+      setTimeout(() => safeNavigateBack('/pages/teacher/home'), 800)
       return
+    }
+    if (status.universityId) {
+      managedUniversityId.value = status.universityId
     }
     await loadExistingData()
   } catch (e) {
     loading.value = false
+    loadFailed.value = true
     uni.showToast({ title: e.message || '权限校验失败', icon: 'none' })
   }
 }
@@ -264,6 +273,7 @@ async function loadExistingData() {
   const uid = universityId.value
   if (!uid) {
     loading.value = false
+    loadFailed.value = true
     return
   }
   try {
@@ -358,15 +368,18 @@ function chooseLogo() {
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
+      uploadingCount.value += 1
       uni.showLoading({ title: '上传中...' })
       uploadImage(res.tempFilePaths[0])
         .then((url) => {
           form.logoUrl = url
+          uni.showToast({ title: '校徽上传成功', icon: 'success' })
         })
-        .catch(() => {
-          uni.showToast({ title: '校徽上传失败，请重试', icon: 'none' })
+        .catch((err) => {
+          uni.showToast({ title: err?.message || '校徽上传失败，请重试', icon: 'none' })
         })
         .finally(() => {
+          uploadingCount.value = Math.max(0, uploadingCount.value - 1)
           uni.hideLoading()
         })
     }
@@ -380,15 +393,18 @@ function chooseBanner() {
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
+      uploadingCount.value += 1
       uni.showLoading({ title: '上传中...' })
       uploadImage(res.tempFilePaths[0])
         .then((url) => {
           form.bannerUrl = url
+          uni.showToast({ title: '头图上传成功', icon: 'success' })
         })
-        .catch(() => {
-          uni.showToast({ title: '头图上传失败，请重试', icon: 'none' })
+        .catch((err) => {
+          uni.showToast({ title: err?.message || '头图上传失败，请重试', icon: 'none' })
         })
         .finally(() => {
+          uploadingCount.value = Math.max(0, uploadingCount.value - 1)
           uni.hideLoading()
         })
     }
@@ -397,26 +413,48 @@ function chooseBanner() {
 
 // 添加校园风光照片
 function chooseGallery() {
+  if (uploadingCount.value > 0) {
+    uni.showToast({ title: '图片上传中，请稍候', icon: 'none' })
+    return
+  }
   const remaining = 9 - form.galleryImages.length
+  if (remaining <= 0) {
+    uni.showToast({ title: '最多上传 9 张照片', icon: 'none' })
+    return
+  }
   uni.chooseImage({
     count: remaining,
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
+      const files = (res.tempFilePaths || []).slice(0, remaining)
+      if (!files.length) return
+      uploadingCount.value += files.length
       uni.showLoading({ title: '上传中...' })
-      const tasks = res.tempFilePaths.map((filePath) =>
+      let failCount = 0
+      let lastError = ''
+      const tasks = files.map((filePath) =>
         uploadImage(filePath)
           .then((url) => {
-            form.galleryImages.push(url)
+            if (form.galleryImages.length < 9) {
+              form.galleryImages.push(url)
+            }
             return true
           })
-          .catch(() => {
-            uni.showToast({ title: '部分照片上传失败', icon: 'none' })
+          .catch((err) => {
+            failCount += 1
+            lastError = err?.message || ''
             return false
+          })
+          .finally(() => {
+            uploadingCount.value = Math.max(0, uploadingCount.value - 1)
           })
       )
       Promise.all(tasks).finally(() => {
         uni.hideLoading()
+        if (failCount > 0) {
+          uni.showToast({ title: lastError || `${failCount} 张照片上传失败`, icon: 'none' })
+        }
       })
     }
   })
@@ -445,6 +483,10 @@ function removeScore(index) {
 // 保存
 async function handleSave() {
   if (saving.value) return
+  if (uploadingCount.value > 0) {
+    uni.showToast({ title: '图片正在上传中，请稍候保存', icon: 'none' })
+    return
+  }
   // 加载失败保护：防止空表单覆盖服务器已有宣传资料
   if (loadFailed.value) {
     uni.showModal({
@@ -453,7 +495,7 @@ async function handleSave() {
       confirmText: '重新加载',
       cancelText: '取消',
       success: (res) => {
-        if (res.confirm) loadExistingData()
+        if (res.confirm) verifyPermissionAndLoad()
       }
     })
     return
@@ -470,7 +512,9 @@ async function handleSave() {
     await promotionApi.savePromotion(submitData)
 
     // 同时保存到本地存储作为备份
-    uni.setStorageSync('promotion_draft_' + universityId.value, JSON.stringify(form))
+    try {
+      uni.setStorageSync('promotion_draft_' + universityId.value, JSON.stringify(form))
+    } catch (_) { /* ignore quota error */ }
 
     uni.hideLoading()
     uni.showToast({ title: '保存成功', icon: 'success' })
@@ -478,8 +522,15 @@ async function handleSave() {
     uni.hideLoading()
     console.error('保存失败:', e)
     // 保存失败时先保存到本地
-    uni.setStorageSync('promotion_draft_' + universityId.value, JSON.stringify(form))
-    uni.showToast({ title: '已保存到本地: ' + (e.message || '请重试'), icon: 'none' })
+    let cachedOk = false
+    try {
+      uni.setStorageSync('promotion_draft_' + universityId.value, JSON.stringify(form))
+      cachedOk = true
+    } catch (_) { /* ignore quota error */ }
+    uni.showToast({
+      title: (cachedOk ? '已暂存本地: ' : '保存失败: ') + (e.message || '请重试'),
+      icon: 'none'
+    })
   } finally {
     saving.value = false
   }
@@ -492,12 +543,16 @@ function buildSubmitData() {
     bannerUrl: form.bannerUrl,
     galleryImages: form.galleryImages,
     slogan: form.slogan,
-    tags: form.tagsStr.split(',').map(t => t.trim()).filter(Boolean),
+    tags: form.tagsStr.split(/[,，]/).map(t => t.trim()).filter(Boolean),
     description: form.description,
-    majors: form.majorsStr.split('\n').filter(Boolean).map(line => {
-      const [name, description] = line.split('|')
-      return { name: name?.trim() || '', description: description?.trim() || '' }
-    }),
+    majors: form.majorsStr.split('\n').map(l => l.trim()).filter(Boolean).map(line => {
+      const sep = line.indexOf('|')
+      if (sep < 0) return { name: line, description: '' }
+      return {
+        name: line.slice(0, sep).trim(),
+        description: line.slice(sep + 1).trim()
+      }
+    }).filter(m => m.name),
     scoreLines: form.scoreLines.filter(s => s.year),
     admissionPolicy: form.admissionPolicy,
     admissionUrl: form.admissionUrl
@@ -631,12 +686,13 @@ function handlePreview() {
 }
 
 .form-input {
+  box-sizing: border-box;
   width: 100%;
   height: 88rpx;
-  background: #f7fafc;
-  border: 2rpx solid #e2e8f0;
+  background: #f8fbfe;
+  border: 2rpx solid #d4e1ed;
   border-radius: 12rpx;
-  padding: 0 20rpx;
+  padding: 0 22rpx;
   font-size: 28rpx;
   color: #2d3748;
 
@@ -647,15 +703,16 @@ function handlePreview() {
 }
 
 .form-textarea {
+  box-sizing: border-box;
   width: 100%;
   min-height: 180rpx;
-  background: #f7fafc;
-  border: 2rpx solid #e2e8f0;
+  background: #f8fbfe;
+  border: 2rpx solid #d4e1ed;
   border-radius: 12rpx;
-  padding: 20rpx;
+  padding: 20rpx 22rpx;
   font-size: 26rpx;
   color: #2d3748;
-  line-height: 1.6;
+  line-height: 1.65;
 
   &:focus {
     border-color: #4A8BC4;
@@ -818,10 +875,11 @@ function handlePreview() {
   }
 
   .mini-input {
+    box-sizing: border-box;
     width: 100%;
     height: 64rpx;
     background: #fff;
-    border: 2rpx solid #e2e8f0;
+    border: 2rpx solid #d4e1ed;
     border-radius: 8rpx;
     padding: 0 16rpx;
     font-size: 24rpx;

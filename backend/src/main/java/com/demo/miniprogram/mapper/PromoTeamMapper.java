@@ -26,7 +26,8 @@ public interface PromoTeamMapper extends BaseMapper<PromoTeam> {
      * @param highSchoolId 高中ID
      * @return 队伍列表（含队长姓名、人数统计）
      */
-    @Select("SELECT pt.id, pt.high_school_id, pt.university_id, pt.captain_volunteer_id, "
+    @Select("SELECT pt.id, pt.team_code, pt.team_name, pt.description, "
+            + "       pt.high_school_id, pt.university_id, pt.captain_volunteer_id, "
             + "       hs.name AS high_school_name, "
             + "       u.name AS university_name, "
             + "       cv.name AS captain_name, "
@@ -50,6 +51,7 @@ public interface PromoTeamMapper extends BaseMapper<PromoTeam> {
             + "SELECT DISTINCT v.target_high_school_id AS high_school_id, v.university_id "
             + "FROM volunteer v "
             + "WHERE v.status = 'APPROVED' "
+            + "  AND v.target_high_school_id IS NOT NULL "
             + "  AND NOT EXISTS ("
             + "    SELECT 1 FROM promo_team pt "
             + "    WHERE pt.high_school_id = v.target_high_school_id "

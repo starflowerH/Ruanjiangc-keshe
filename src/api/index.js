@@ -5,6 +5,7 @@
 import { getToken, clearAuth } from '@/utils/auth'
 import { useUserStore } from '@/store/modules/user'
 import { reportError } from '@/utils/report'
+import { sanitizeRequestData } from '@/utils/request-params'
 import { BASE_URL } from '@/config/env'
 
 // 防止多个 401 同时触发重复跳转
@@ -28,11 +29,13 @@ export function request(options) {
   return new Promise((resolve, reject) => {
     const token = getToken()
     const fullUrl = BASE_URL + options.url
+    const method = options.method || 'GET'
+    const sanitizedData = sanitizeRequestData(method, options.data)
 
     uni.request({
       url: fullUrl,
-      method: options.method || 'GET',
-      data: options.data,
+      method,
+      data: sanitizedData,
       header: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -42,41 +45,54 @@ export function request(options) {
         if (res.statusCode === 200) {
           const data = res.data
           // 后端返回格式: { code: 200, message: "...", data: ... }
-          if (data.code === 200 || data.code === 0) {
+          if (data && (data.code === 200 || data.code === 0)) {
             resolve(data.data)
           } else {
-            reject(new Error(data.message || '请求失败'))
+            const err = new Error((data && data.message) || '请求失败')
+            err.code = data?.code
+            err.statusCode = res.statusCode
+            reject(err)
           }
         } else if (res.statusCode === 401) {
-          // Token 过期或未登录，清除认证信息并跳转登录页
+          // Token 过期或未登录，清除认证信息并按原角色跳转登录页
           if (!isRedirectingToLogin) {
             isRedirectingToLogin = true
+            const userStore = useUserStore()
+            const prevRole = userStore.userRole || (userStore.userInfo?.role === 'TEACHER' ? 'teacher' : '')
             // 同时清除 storage 和 store，保持状态一致
             clearAuth()
-            const userStore = useUserStore()
             userStore.token = ''
             userStore.userInfo = null
             userStore.userRole = ''
+            const loginUrl = prevRole ? `/pages/common/login?role=${encodeURIComponent(prevRole)}` : '/pages/common/login'
             uni.reLaunch({
-              url: '/pages/common/login',
+              url: loginUrl,
               complete: () => {
                 setTimeout(() => { isRedirectingToLogin = false }, 2000)
               }
             })
           }
-          reject(new Error('请先登录'))
+          const err = new Error('请先登录')
+          err.statusCode = 401
+          reject(err)
         } else if (res.statusCode === 403) {
           // 403 = 权限不足/身份未认证（非"服务异常"），展示后端真实原因
           const msg = res.data?.message || '无权限访问'
           if (!options.silent) {
             uni.showToast({ title: msg, icon: 'none', duration: 2500 })
           }
-          reject(new Error(msg))
+          const err = new Error(msg)
+          err.statusCode = 403
+          reject(err)
         } else {
           const msg = res.data?.message || `请求错误 (${res.statusCode})`
-          // 非业务错误码（如 500/502）：统一提示，避免页面静默失败
+          // 400/429 展示明确业务提示；5xx 等非业务错误统一提示，避免页面静默失败
           if (!options.silent) {
-            showErrorToast('服务异常，请稍后重试')
+            if (res.statusCode === 400 || res.statusCode === 429) {
+              showErrorToast(res.data?.message || '请求参数有误')
+            } else {
+              showErrorToast('服务异常，请稍后重试')
+            }
           }
           reportError({
             message: msg,
@@ -85,7 +101,9 @@ export function request(options) {
             status: res.statusCode,
             type: 'http-error',
           })
-          reject(new Error(msg))
+          const err = new Error(msg)
+          err.statusCode = res.statusCode
+          reject(err)
         }
       },
       fail: (err) => {

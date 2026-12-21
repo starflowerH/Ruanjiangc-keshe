@@ -56,6 +56,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         // 构建限流key：IP + 路径
         String key = ip + ":" + path;
 
+        // 防止长尾动态路径导致限流 Map 无限增长
+        if (COUNTERS.size() > 5000) {
+            long cutoff = System.currentTimeMillis() - WINDOW_MS;
+            COUNTERS.entrySet().removeIf(e -> e.getValue().windowStart < cutoff);
+        }
+
         WindowCounter counter = COUNTERS.compute(key, (k, v) -> {
             long now = System.currentTimeMillis();
             if (v == null || now - v.windowStart > WINDOW_MS) {

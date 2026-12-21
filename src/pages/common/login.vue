@@ -1,89 +1,127 @@
 <template>
   <view class="login">
-    <!-- 顶部装饰区域 -->
-    <view class="login__hero">
-      <view class="login__hero-bg"></view>
+    <!-- 顶部品牌头图（与选角色页统一深海学院蓝体系） -->
+    <view class="login__hero" :style="{ paddingTop: (statusBarHeight + 12) + 'px' }">
+      <view class="login__hero-glow"></view>
+
+      <!-- 返回身份选择入口 -->
+      <view class="login__back" @tap="goRoleSelect">
+        <text class="login__back-icon">‹</text>
+        <text class="login__back-text">切换入口</text>
+      </view>
+
       <view class="login__hero-content">
-        <view class="login__logo-wrap">
-          <view class="login__logo">
-            <text class="login__logo-icon">🎓</text>
-          </view>
+        <view class="login__brand-icon">
+          <image class="login__brand-img" src="/static/images/brand-crest.png" mode="aspectFit" />
         </view>
-        <text class="login__app-name">招生宣传系统</text>
-        <text class="login__app-desc">连接梦想与未来</text>
+        <view class="login__hero-copy">
+          <text class="login__app-name">招生宣传平台</text>
+          <text class="login__app-desc">请登录以进入{{ currentRoleMeta.title }}端</text>
+        </view>
       </view>
     </view>
 
     <!-- 主内容区域 -->
     <view class="login__main">
-      <!-- 四角色选择卡片 - 2x2 网格，全部可见 -->
-      <view class="login__roles">
+      <!-- 紧凑分段角色切换条（替代冗余 2×2 卡片） -->
+      <view class="login__segment">
         <view
           v-for="role in roles"
           :key="role.key"
-          :class="['role-card', loginRole === role.key && 'role-card--active']"
+          :class="['segment-item', loginRole === role.key && 'segment-item--active']"
           @tap="switchRole(role.key)"
         >
-          <text class="role-card__icon">{{ role.icon }}</text>
-          <text class="role-card__title">{{ role.title }}</text>
-          <text class="role-card__desc">{{ role.desc }}</text>
+          <text class="segment-item__text">{{ role.shortTitle }}</text>
         </view>
       </view>
 
       <!-- ==================== 高中生 / 大学生：微信授权登录 ==================== -->
-      <view class="login__form" v-if="loginRole === 'student' || loginRole === 'volunteer'">
-        <view class="login__form-tag">
-          <text class="login__form-tag-text">{{ loginRole === 'student' ? '🎓 高中生' : '🎯 大学生' }}</text>
+      <view class="login__card" v-if="loginRole === 'student' || loginRole === 'volunteer'">
+        <view class="login__role-banner">
+          <view :class="['login__role-icon-box', `login__role-icon-box--${loginRole}`]">
+            <image class="login__role-icon" :src="currentRoleMeta.iconSrc" mode="aspectFit" />
+          </view>
+          <view class="login__role-meta">
+            <text class="login__role-title">{{ currentRoleMeta.title }}</text>
+            <text class="login__role-desc">{{ currentRoleMeta.desc }}</text>
+          </view>
         </view>
 
-        <!-- 微信一键登录（已注册用户直接登录，无需再选头像昵称；首次使用引导完善资料） -->
-        <view class="login__wx-center">
-          <text class="login__wx-title">微信授权登录</text>
-          <text class="login__wx-desc">使用微信一键登录，无需注册</text>
-          <button class="login__submit login__submit--wx" @tap="handleWxLogin" hover-class="login__submit--hover">
-            <text class="login__submit-text">微信授权登录</text>
+        <view class="login__divider"></view>
+
+        <view class="login__wx-panel">
+          <text class="login__wx-tip">
+            {{ loginRole === 'student' ? '使用微信一键登录，首次进入补充所在高中即可提问' : '使用微信一键登录，已通过审核可直接查看队伍与答疑' }}
+          </text>
+          <button
+            class="login__submit login__submit--wx"
+            :loading="wxLoggingIn"
+            @tap="handleWxLogin"
+            hover-class="login__submit--hover"
+          >
+            <text class="login__submit-text">{{ wxLoggingIn ? '登录中...' : '微信一键登录' }}</text>
           </button>
         </view>
       </view>
 
       <!-- ==================== 管理员登录 ==================== -->
-      <view class="login__form" v-else-if="loginRole === 'admin'">
-        <view class="login__form-tag">
-          <text class="login__form-tag-text">🔐 管理员</text>
+      <view class="login__card" v-else-if="loginRole === 'admin'">
+        <view class="login__role-banner">
+          <view class="login__role-icon-box login__role-icon-box--admin">
+            <image class="login__role-icon" src="/static/images/role-admin.png" mode="aspectFit" />
+          </view>
+          <view class="login__role-meta">
+            <text class="login__role-title">平台管理员</text>
+            <text class="login__role-desc">系统审核、数据看板与全站论坛治理</text>
+          </view>
         </view>
+
+        <view class="login__divider"></view>
 
         <view class="login__section">
           <view class="login__field">
-            <view class="login__input-group">
-              <text class="login__input-label">账号</text>
-              <input class="login__input" v-model="adminForm.username" placeholder="请输入管理员账号" />
-            </view>
+            <text class="login__input-label">管理员账号</text>
+            <input class="login__input" v-model="adminForm.username" placeholder="请输入管理员账号" />
           </view>
           <view class="login__field">
-            <view class="login__input-group">
-              <text class="login__input-label">密码</text>
-              <input class="login__input" v-model="adminForm.password" type="password" placeholder="请输入密码" />
-            </view>
+            <text class="login__input-label">登录密码</text>
+            <input class="login__input" v-model="adminForm.password" type="password" placeholder="请输入密码" />
           </view>
         </view>
 
-        <button class="login__submit login__submit--admin" @tap="handleAdminLogin" hover-class="login__submit--hover">
-          <text class="login__submit-text">登 录</text>
+        <button
+          class="login__submit login__submit--admin"
+          :loading="adminLoggingIn"
+          @tap="handleAdminLogin"
+          hover-class="login__submit--hover"
+        >
+          <text class="login__submit-text">{{ adminLoggingIn ? '登录中...' : '登 录' }}</text>
         </button>
       </view>
 
       <!-- ==================== 老师登录 ==================== -->
-      <view class="login__form" v-else-if="loginRole === 'teacher'">
-        <view class="login__form-tag">
-          <text class="login__form-tag-text">👨‍🏫 大学老师</text>
+      <view class="login__card" v-else-if="loginRole === 'teacher'">
+        <view class="login__role-banner">
+          <view class="login__role-icon-box login__role-icon-box--teacher">
+            <image class="login__role-icon" src="/static/images/role-teacher.png" mode="aspectFit" />
+          </view>
+          <view class="login__role-meta">
+            <text class="login__role-title">大学老师</text>
+            <text class="login__role-desc">管理本校志愿者审核、组队与宣传资料</text>
+          </view>
         </view>
 
-        <!-- 登录模式 -->
-        <view v-if="teacherMode === 'login'">
-          <text class="login__wx-title">微信授权登录</text>
-          <text class="login__wx-desc">已注册老师直接微信授权登录</text>
+        <view class="login__divider"></view>
 
-          <button class="login__submit login__submit--teacher" @tap="handleTeacherLogin" :loading="teacherLoading" hover-class="login__submit--hover">
+        <!-- 登录模式 -->
+        <view v-if="teacherMode === 'login'" class="login__wx-panel">
+          <text class="login__wx-tip">已注册并经管理员启用的老师账号，可直接使用微信授权登录</text>
+          <button
+            class="login__submit login__submit--teacher"
+            @tap="handleTeacherLogin"
+            :loading="teacherLoading"
+            hover-class="login__submit--hover"
+          >
             <text class="login__submit-text">微信授权登录</text>
           </button>
 
@@ -94,43 +132,39 @@
 
         <!-- 注册模式 -->
         <view v-else>
-          <text class="login__auth-title">老师注册</text>
-          <text class="login__auth-desc">填写信息完成注册</text>
-
           <view class="login__section">
             <view class="login__field">
-              <view class="login__input-group">
-                <text class="login__input-label">真实姓名</text>
-                <input class="login__input" v-model="teacherRegForm.name" placeholder="请输入真实姓名" />
-              </view>
+              <text class="login__input-label">真实姓名</text>
+              <input class="login__input" v-model="teacherRegForm.name" placeholder="请输入真实姓名" />
             </view>
             <view class="login__field">
-              <view class="login__input-group">
-                <text class="login__input-label">联系电话</text>
-                <input class="login__input" v-model="teacherRegForm.phone" type="number" placeholder="请输入联系电话（选填）" />
-              </view>
+              <text class="login__input-label">联系电话（选填）</text>
+              <input class="login__input" v-model="teacherRegForm.phone" type="number" placeholder="请输入联系电话" />
             </view>
             <view class="login__field">
-              <view class="login__input-group">
-                <text class="login__input-label">所属大学</text>
-                <picker :range="teacherUniOptions" range-key="name" :value="teacherUniIndex" @change="onTeacherUniChange">
-                  <view class="login__picker">
-                    <text :class="teacherRegForm.universityId ? 'login__picker-text' : 'login__picker-placeholder'">
-                      {{ teacherRegForm.universityId ? teacherSelectedUniName : '请选择所属大学' }}
-                    </text>
-                    <text class="login__picker-arrow">›</text>
-                  </view>
-                </picker>
-              </view>
+              <text class="login__input-label">所属大学</text>
+              <picker :range="teacherUniOptions" range-key="name" :value="teacherUniIndex >= 0 ? teacherUniIndex : 0" @change="onTeacherUniChange">
+                <view class="login__picker">
+                  <text :class="teacherRegForm.universityId ? 'login__picker-text' : 'login__picker-placeholder'">
+                    {{ teacherRegForm.universityId ? teacherSelectedUniName : '请选择所属大学' }}
+                  </text>
+                  <text class="login__picker-arrow">›</text>
+                </view>
+              </picker>
             </view>
           </view>
 
-          <button class="login__submit login__submit--teacher" @tap="handleTeacherRegister" :loading="teacherLoading" hover-class="login__submit--hover">
-            <text class="login__submit-text">注册并登录</text>
+          <button
+            class="login__submit login__submit--teacher"
+            @tap="handleTeacherRegister"
+            :loading="teacherLoading"
+            hover-class="login__submit--hover"
+          >
+            <text class="login__submit-text">提交注册申请</text>
           </button>
 
           <view class="login__switch-link" @tap="teacherMode = 'login'">
-            <text class="login__switch-link-text">已有账号？返回登录</text>
+            <text class="login__switch-link-text">已有账号？返回微信登录</text>
           </view>
         </view>
       </view>
@@ -139,15 +173,19 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/store/modules/user'
+import { useAppStore } from '@/store/modules/app'
 import { wxLogin } from '@/utils/auth'
 import { safeReLaunch } from '@/utils/nav'
 import * as authApi from '@/api/auth'
 import * as universityApi from '@/api/university'
 
 const userStore = useUserStore()
+const appStore = useAppStore()
+const { statusBarHeight } = storeToRefs(appStore)
 
 function generateNickname(prefix) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
@@ -160,13 +198,14 @@ function generateNickname(prefix) {
 
 const loginRole = ref('student')
 
-// 四种角色（2x2网格展示）
 const roles = [
-  { key: 'student', icon: '🎓', title: '高中生', desc: '咨询大学招生问题' },
-  { key: 'volunteer', icon: '🎯', title: '大学生', desc: '回母校宣传答疑' },
-  { key: 'admin', icon: '🔐', title: '管理员', desc: '系统后台管理' },
-  { key: 'teacher', icon: '👨‍🏫', title: '大学老师', desc: '管理本校宣传' }
+  { key: 'student', shortTitle: '高中生', title: '高中生', desc: '浏览高校资料与分数线，向校友发起问答', iconSrc: '/static/images/role-student.png' },
+  { key: 'volunteer', shortTitle: '大学生', title: '大学生志愿者', desc: '参与返乡宣讲组队，在线答疑分享经验', iconSrc: '/static/images/role-volunteer.png' },
+  { key: 'teacher', shortTitle: '大学老师', title: '大学老师', desc: '管理本校志愿者审核、组队与宣传资料', iconSrc: '/static/images/role-teacher.png' },
+  { key: 'admin', shortTitle: '管理员', title: '平台管理员', desc: '系统后台审核与数据治理', iconSrc: '/static/images/role-admin.png' }
 ]
+
+const currentRoleMeta = computed(() => roles.find(r => r.key === loginRole.value) || roles[0])
 
 const adminForm = reactive({ username: '', password: '' })
 
@@ -182,8 +221,19 @@ onLoad((options) => {
   if (options.role && validRoles.includes(options.role)) {
     loginRole.value = options.role
   }
-  loadTeacherUniversities()
+  if (loginRole.value === 'teacher') {
+    loadTeacherUniversities()
+  }
 })
+
+function goRoleSelect() {
+  const pages = getCurrentPages()
+  if (pages.length > 1) {
+    uni.navigateBack({ fail: () => safeReLaunch('/pages/index/index') })
+  } else {
+    safeReLaunch('/pages/index/index')
+  }
+}
 
 function switchRole(role) {
   loginRole.value = role
@@ -196,21 +246,24 @@ async function loadTeacherUniversities() {
   try {
     const res = await universityApi.getUniversityList()
     teacherUniOptions.value = Array.isArray(res) ? res : (res?.records || [])
-  } catch (e) { /* ignore */ }
+  } catch (e) {
+    uni.showToast({ title: e?.message || '大学列表加载失败，请重试', icon: 'none' })
+  }
 }
 
 function onTeacherUniChange(e) {
   const index = e.detail.value
   teacherUniIndex.value = index
-  const uni = teacherUniOptions.value[index]
-  if (uni) {
-    teacherRegForm.universityId = uni.id
-    teacherSelectedUniName.value = uni.name
+  const uniItem = teacherUniOptions.value[index]
+  if (uniItem) {
+    teacherRegForm.universityId = uniItem.id
+    teacherSelectedUniName.value = uniItem.name
   }
 }
 
 // ==================== 老师登录/注册 ====================
 async function handleTeacherLogin() {
+  if (teacherLoading.value) return
   teacherLoading.value = true
   try {
     const code = await wxLogin()
@@ -218,26 +271,35 @@ async function handleTeacherLogin() {
     teacherSaveAndRedirect(result)
   } catch (e) {
     console.error('老师登录失败:', e)
-    uni.showToast({ title: '登录失败，请确认已注册', icon: 'none' })
+    uni.showModal({
+      title: '登录提示',
+      content: e.message || '登录失败，请确认已注册并通过管理员审核',
+      showCancel: false,
+      confirmText: '知道了'
+    })
   } finally { teacherLoading.value = false }
 }
 
 async function handleTeacherRegister() {
+  if (teacherLoading.value) return
   if (!teacherRegForm.name.trim()) { uni.showToast({ title: '请输入姓名', icon: 'none' }); return }
+  const teacherPhone = teacherRegForm.phone.trim()
+  if (teacherPhone && !/^1\d{10}$/.test(teacherPhone)) { uni.showToast({ title: '请输入正确的11位手机号', icon: 'none' }); return }
   if (!teacherRegForm.universityId) { uni.showToast({ title: '请选择所属大学', icon: 'none' }); return }
 
   teacherLoading.value = true
   try {
     const code = await wxLogin()
     const result = await authApi.teacherRegister({
-      code, name: teacherRegForm.name.trim(), phone: teacherRegForm.phone.trim(),
-      universityId: teacherRegForm.universityId, targetHighSchoolId: 1
+      code, name: teacherRegForm.name.trim(), phone: teacherPhone,
+      universityId: teacherRegForm.universityId
     })
     teacherSaveAndRedirect(result)
   } catch (e) {
+    teacherLoading.value = false
     console.error('老师注册失败:', e)
     uni.showToast({ title: '注册失败: ' + (e.message || '请重试'), icon: 'none' })
-  } finally { teacherLoading.value = false }
+  }
 }
 
 function teacherSaveAndRedirect(result) {
@@ -251,7 +313,7 @@ function teacherSaveAndRedirect(result) {
   userStore.setLoginInfo({
     token: result.token,
     userInfo: {
-      id: result.relatedId, openid: result.openid,
+      id: result.relatedId, relatedId: result.relatedId, openid: result.openid,
       nickname: result.nickname || result.name || '老师',
       name: result.name || result.nickname || '老师',
       avatar: result.avatarUrl || '', role: result.role || 'TEACHER',
@@ -261,19 +323,20 @@ function teacherSaveAndRedirect(result) {
     role: 'teacher'
   })
   uni.showToast({ title: '登录成功', icon: 'success' })
-  setTimeout(() => { uni.reLaunch({ url: '/pages/teacher/home' }) }, 500)
+  setTimeout(() => { safeReLaunch('/pages/teacher/home') }, 500)
 }
 
 // ==================== 学生/志愿者微信登录 ====================
+const wxLoggingIn = ref(false)
 async function handleWxLogin() {
+  if (wxLoggingIn.value) return
+  wxLoggingIn.value = true
   const role = loginRole.value
   const prefix = role === 'student' ? '同学' : '志愿者'
 
   uni.showLoading({ title: '登录中...' })
   try {
     const code = await wxLogin()
-    // 一键登录：不要求用户填写头像昵称。
-    // 已注册用户：后端返回已保存的头像/昵称，直接登录；首次使用：引导去完善资料。
     const loginResult = await authApi.wxLogin(code, '', '', role)
     const userType = loginResult.userType || 'new_user'
     const normalizedUserType = userType === 'high_school_student' ? 'student' : userType
@@ -289,7 +352,6 @@ async function handleWxLogin() {
     }, resolvedRole)
     uni.hideLoading()
 
-    // 根据后端返回的 userType 判断是否需要引导填写资料
     if (userType === 'new_user') {
       uni.showModal({
         title: '欢迎加入',
@@ -299,21 +361,21 @@ async function handleWxLogin() {
           const url = role === 'student'
             ? '/pages/common/edit-profile?register=1'
             : '/pages/volunteer/register'
-          uni.redirectTo({ url })
+          safeReLaunch(url)
         }
       })
     } else {
       uni.showToast({ title: '登录成功', icon: 'success' })
       setTimeout(() => {
-        if (resolvedRole === 'student') { uni.reLaunch({ url: '/pages/student/home' }) }
-        else { uni.reLaunch({ url: '/pages/volunteer/home' }) }
+        if (resolvedRole === 'student') { safeReLaunch('/pages/student/home') }
+        else { safeReLaunch('/pages/volunteer/home') }
       }, 500)
     }
   } catch (e) {
     uni.hideLoading()
+    wxLoggingIn.value = false
     console.error('微信登录失败:', e)
     userStore.logout()
-    // 用弹窗展示具体失败原因（如"账号已被禁用/等待审核"），toast 一闪而过容易错过
     uni.showModal({
       title: '登录失败',
       content: e.message || '登录失败，请重试',
@@ -338,28 +400,24 @@ async function handleAdminLogin() {
     userStore.setLoginInfo({
       token: result.token,
       userInfo: {
-        id: result.relatedId, nickname: result.nickname || '管理员', name: result.nickname || '管理员',
+        id: result.relatedId, relatedId: result.relatedId, nickname: result.nickname || '管理员', name: result.nickname || '管理员',
         avatar: result.avatarUrl || '', role: result.role, permissions: result.permissions,
         universityId: result.universityId, universityName: result.universityName
       },
       role: 'admin'
     })
     uni.showToast({ title: '登录成功', icon: 'success' })
-    // 注意: 项目未配置 tabBar, uni.switchTab 跳转非 tabBar 页面会静默失败,
-    // 导致管理员登录后卡在启动页。必须用 reLaunch 直达管理后台。
     setTimeout(() => { safeReLaunch('/pages/admin/dashboard') }, 500)
   } catch (e) {
     uni.hideLoading()
+    adminLoggingIn.value = false
     console.error('管理员登录失败:', e)
-    // 用弹窗展示具体失败原因（如"账号已被禁用"），toast 一闪而过容易错过
     uni.showModal({
       title: '登录失败',
       content: e.message || '请检查账号密码后重试',
       showCancel: false,
       confirmText: '知道了'
     })
-  } finally {
-    adminLoggingIn.value = false
   }
 }
 </script>
@@ -367,149 +425,317 @@ async function handleAdminLogin() {
 <style lang="scss" scoped>
 .login {
   min-height: 100vh;
-  background: #F2F6FB;
+  background: #F4F7FB;
   display: flex;
   flex-direction: column;
 
-  // 顶部 Hero
   &__hero {
     position: relative;
-    height: 340rpx;
     overflow: hidden;
+    background: linear-gradient(155deg, #0D223D 0%, #163761 60%, #1E4D84 100%);
+    padding: 80rpx 36rpx 76rpx;
+  }
 
-    &-bg {
-      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
-      background: linear-gradient(160deg, #8FC1EC 0%, #5B9BD5 55%, #4A8BC4 100%);
-      border-radius: 0 0 60rpx 60rpx;
-      box-shadow: 0 16rpx 40rpx rgba(91, 155, 213, 0.3);
+  &__hero-glow {
+    position: absolute;
+    width: 380rpx;
+    height: 380rpx;
+    top: -120rpx;
+    right: -100rpx;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(96, 165, 250, 0.24) 0%, rgba(96, 165, 250, 0) 70%);
+    pointer-events: none;
+  }
+
+  &__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4rpx;
+    padding: 8rpx 20rpx 8rpx 14rpx;
+    border-radius: 999rpx;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1rpx solid rgba(255, 255, 255, 0.18);
+    margin-bottom: 32rpx;
+    position: relative;
+    z-index: 2;
+
+    &-icon {
+      font-size: 34rpx;
+      color: #FFFFFF;
+      line-height: 1;
+      margin-top: -2rpx;
     }
 
-    &-content {
-      position: relative; z-index: 1;
-      display: flex; flex-direction: column; align-items: center;
-      justify-content: center; height: 100%; padding-top: 40rpx;
+    &-text {
+      font-size: 23rpx;
+      color: rgba(255, 255, 255, 0.92);
     }
   }
 
-  &__logo-wrap { margin-bottom: 16rpx; }
-
-  &__logo {
-    width: 100rpx; height: 100rpx;
-    background: rgba(255,255,255,0.2); border-radius: 28rpx;
-    display: flex; align-items: center; justify-content: center;
-    backdrop-filter: blur(20px); border: 2rpx solid rgba(255,255,255,0.3);
-
-    &-icon { font-size: 54rpx; }
+  &__hero-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 22rpx;
   }
 
-  &__app-name { font-size: 38rpx; font-weight: 700; color: #fff; letter-spacing: 4rpx; }
-  &__app-desc { font-size: 24rpx; color: rgba(255,255,255,0.8); margin-top: 6rpx; letter-spacing: 8rpx; }
+  &__brand-icon {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 22rpx;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1rpx solid rgba(255, 255, 255, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
 
-  // 主区域
+  &__brand-img {
+    width: 54rpx;
+    height: 54rpx;
+  }
+
+  &__hero-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6rpx;
+  }
+
+  &__app-name {
+    font-size: 40rpx;
+    font-weight: 700;
+    color: #FFFFFF;
+    letter-spacing: 2rpx;
+  }
+
+  &__app-desc {
+    font-size: 24rpx;
+    color: rgba(219, 234, 254, 0.82);
+  }
+
   &__main {
-    flex: 1; padding: 0 32rpx;
-    margin-top: -30rpx; position: relative; z-index: 2;
+    flex: 1;
+    margin-top: -32rpx;
+    border-radius: 36rpx 36rpx 0 0;
+    background: #F4F7FB;
+    position: relative;
+    z-index: 2;
+    padding: 36rpx 32rpx calc(48rpx + env(safe-area-inset-bottom));
   }
 
-  // ======== 四角色 2x2 网格选择 ========
-  &__roles {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16rpx;
+  &__segment {
+    display: flex;
+    background: #E8EEF6;
+    border-radius: 20rpx;
+    padding: 8rpx;
+    margin-bottom: 28rpx;
+    gap: 6rpx;
+  }
+
+  &__card {
+    background: #FFFFFF;
+    border-radius: 24rpx;
+    padding: 36rpx 32rpx 40rpx;
+    border: 1rpx solid rgba(15, 39, 68, 0.06);
+    box-shadow: 0 10rpx 28rpx rgba(15, 39, 68, 0.05);
+  }
+
+  &__role-banner {
+    display: flex;
+    align-items: center;
+    gap: 22rpx;
+  }
+
+  &__role-icon-box {
+    width: 88rpx;
+    height: 88rpx;
+    border-radius: 22rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    &--student { background: #EEF4FF; }
+    &--volunteer { background: #ECFDF5; }
+    &--teacher { background: #F0F4FA; }
+    &--admin { background: #F1F5F9; }
+  }
+
+  &__role-icon {
+    width: 48rpx;
+    height: 48rpx;
+  }
+
+  &__role-meta {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__role-title {
+    display: block;
+    font-size: 32rpx;
+    font-weight: 700;
+    color: #0F2744;
+  }
+
+  &__role-desc {
+    display: block;
+    margin-top: 6rpx;
+    font-size: 23rpx;
+    color: #64748B;
+    line-height: 1.45;
+  }
+
+  &__divider {
+    height: 1rpx;
+    background: rgba(15, 39, 68, 0.07);
+    margin: 30rpx 0;
+  }
+
+  &__wx-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  &__wx-tip {
+    display: block;
+    font-size: 25rpx;
+    color: #5A6B82;
+    line-height: 1.6;
+    margin-bottom: 32rpx;
+  }
+
+  &__section {
     margin-bottom: 28rpx;
   }
 
-  // 表单容器
-  &__form {
-    background: #fff; border-radius: 24rpx;
-    padding: 36rpx 32rpx; margin-bottom: 40rpx;
-    box-shadow: 0 4rpx 20rpx rgba(0,0,0,0.06);
+  &__field {
+    margin-bottom: 22rpx;
+    &:last-child { margin-bottom: 0; }
   }
 
-  &__form-tag {
-    display: flex; justify-content: center; margin-bottom: 28rpx;
+  &__input-label {
+    display: block;
+    font-size: 24rpx;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 10rpx;
+  }
 
-    &-text {
-      font-size: 26rpx; font-weight: 600; color: #5B9BD5;
-      background: rgba(91,155,213,0.1); padding: 10rpx 28rpx; border-radius: 999rpx;
+  &__input {
+    width: 100%;
+    height: 88rpx;
+    background: #F8FAFC;
+    border: 2rpx solid #E2E8F0;
+    border-radius: 16rpx;
+    padding: 0 24rpx;
+    font-size: 28rpx;
+    color: #0F2744;
+    box-sizing: border-box;
+
+    &:focus {
+      background: #FFFFFF;
+      border-color: #2563EB;
     }
   }
 
-  &__wx-title { font-size: 32rpx; font-weight: 600; color: #333; display: block; text-align: center; margin-bottom: 8rpx; }
-  &__wx-desc { font-size: 24rpx; color: #999; display: block; text-align: center; margin-bottom: 36rpx; }
-
-  &__wx-center { display: flex; flex-direction: column; align-items: center; }
-
-  // 授权
-  &__auth-title { font-size: 28rpx; font-weight: 600; color: #333; margin-bottom: 24rpx; }
-  &__auth-desc { font-size: 24rpx; color: #999; margin-bottom: 24rpx; }
-
-  // 表单通用
-  &__section { margin-bottom: 28rpx; &:last-of-type { margin-bottom: 0; } }
-  &__field { margin-bottom: 20rpx; &:last-child { margin-bottom: 0; } }
-  &__input-group { display: flex; flex-direction: column; }
-  &__input-label { font-size: 24rpx; color: #999; margin-bottom: 10rpx; padding-left: 4rpx; }
-  &__input {
-    height: 88rpx; background: #f8f9fc; border: 2rpx solid #eef0f6; border-radius: 16rpx;
-    padding: 0 24rpx; font-size: 28rpx; color: #333;
-    &:focus { background: #fff; border-color: #5B9BD5; box-shadow: 0 0 0 4rpx rgba(91,155,213,0.12); }
-  }
-
-  // 选择器
   &__picker {
-    width: 100%; height: 88rpx; background: #f8f9fc; border: 2rpx solid #eef0f6;
-    border-radius: 16rpx; padding: 0 24rpx; display: flex; align-items: center; justify-content: space-between;
-    &-text { font-size: 28rpx; color: #333; }
-    &-placeholder { font-size: 28rpx; color: #999; }
-    &-arrow { font-size: 32rpx; color: #9ca3af; }
+    width: 100%;
+    height: 88rpx;
+    background: #F8FAFC;
+    border: 2rpx solid #E2E8F0;
+    border-radius: 16rpx;
+    padding: 0 24rpx;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    &-text { font-size: 28rpx; color: #0F2744; }
+    &-placeholder { font-size: 28rpx; color: #94A3B8; }
+    &-arrow { font-size: 32rpx; color: #94A3B8; }
   }
 
-  // 切换链接
-  &__switch-link { text-align: center; margin-top: 28rpx;
-    &-text { font-size: 26rpx; color: #5B9BD5; }
+  &__switch-link {
+    text-align: center;
+    margin-top: 28rpx;
+
+    &-text {
+      font-size: 25rpx;
+      color: #2563EB;
+      font-weight: 500;
+    }
   }
 
-  // 按钮
   &__submit {
-    width: 100%; height: 96rpx; border-radius: 16rpx;
-    display: flex; align-items: center; justify-content: center;
-    margin-top: 16rpx; border: none;
-    transition: all 0.3s ease;
+    width: 100%;
+    height: 96rpx;
+    border-radius: 18rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    transition: transform 0.15s ease, opacity 0.15s ease;
 
-    &--wx   { background: linear-gradient(135deg, #07c160, #06ad56); box-shadow: 0 8rpx 24rpx rgba(7,193,96,0.35); }
-    &--admin { background: linear-gradient(135deg, #475569, #334155); box-shadow: 0 8rpx 24rpx rgba(51,65,85,0.35); }
-    &--teacher { background: linear-gradient(135deg, #1e3a5f, #2d5986); box-shadow: 0 8rpx 24rpx rgba(30,58,95,0.35); }
-    &--hover { transform: scale(0.98); }
-    &::after { display: none; }
+    &--wx {
+      background: linear-gradient(135deg, #07C160 0%, #05A853 100%);
+      box-shadow: 0 10rpx 24rpx rgba(7, 193, 96, 0.25);
+    }
 
-    &-text { font-size: 32rpx; color: #fff; font-weight: 600; letter-spacing: 6rpx; }
+    &--teacher {
+      background: linear-gradient(135deg, #163761 0%, #1E4D84 100%);
+      box-shadow: 0 10rpx 24rpx rgba(22, 55, 97, 0.24);
+    }
+
+    &--admin {
+      background: linear-gradient(135deg, #334155 0%, #1E293B 100%);
+      box-shadow: 0 10rpx 24rpx rgba(30, 41, 59, 0.22);
+    }
+
+    &--hover {
+      transform: scale(0.985);
+      opacity: 0.94;
+    }
+
+    &::after {
+      display: none;
+    }
+
+    &-text {
+      font-size: 31rpx;
+      color: #FFFFFF;
+      font-weight: 600;
+      letter-spacing: 3rpx;
+    }
   }
 }
 
-// ======== 角色选择卡片 ========
-.role-card {
-  background: #fff; border-radius: 20rpx; padding: 28rpx 20rpx;
-  display: flex; flex-direction: column; align-items: center;
-  box-shadow: 0 4rpx 16rpx rgba(0,0,0,0.05);
-  border: 2rpx solid transparent;
-  transition: all 0.2s;
+.segment-item {
+  flex: 1;
+  height: 70rpx;
+  border-radius: 14rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
 
   &--active {
-    border-color: #5B9BD5;
-    background: linear-gradient(135deg, #f5f3ff, #ede9fe);
-    box-shadow: 0 4rpx 20rpx rgba(91,155,213,0.22);
+    background: #FFFFFF;
+    box-shadow: 0 4rpx 12rpx rgba(15, 39, 68, 0.08);
+
+    .segment-item__text {
+      color: #0F2744;
+      font-weight: 700;
+    }
   }
 
-  &__icon {
-    font-size: 52rpx; margin-bottom: 10rpx;
-  }
-
-  &__title {
-    font-size: 28rpx; font-weight: 700; color: #2d3748; margin-bottom: 4rpx;
-  }
-
-  &__desc {
-    font-size: 20rpx; color: #a0aec0;
+  &__text {
+    font-size: 25rpx;
+    color: #64748B;
+    font-weight: 500;
   }
 }
 </style>

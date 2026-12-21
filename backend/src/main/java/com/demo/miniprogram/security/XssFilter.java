@@ -53,25 +53,16 @@ public class XssFilter implements Filter {
             return sanitized;
         }
 
-        @Override
-        public String getHeader(String name) {
-            String value = super.getHeader(name);
-            return sanitize(value);
-        }
-
         /**
-         * 对输入进行HTML转义
-         *
-         * 保留常用标点（空格、中文标点等），只转义危险字符：
-         *   < → &lt;    > → &gt;    " → &quot;    ' → &#x27;    & → &amp;
-         *   ( → &#40;    ) → &#41;    # → &#35;
+         * 对查询参数进行最小化 HTML 标签转义：
+         * 仅转义 < > " '，保留 ( ) # & 以免破坏带括号的校名检索（如“北京师范大学(珠海)”），
+         * 且不再覆盖 getHeader() 以防破坏 Content-Type / User-Agent 等标准 HTTP 头。
          */
         private static String sanitize(String input) {
             if (input == null || input.isEmpty()) {
                 return input;
             }
 
-            // 使用StringBuilder逐字符处理，比多次replace效率更高
             StringBuilder sb = new StringBuilder(input.length());
             for (int i = 0; i < input.length(); i++) {
                 char c = input.charAt(i);
@@ -80,10 +71,6 @@ public class XssFilter implements Filter {
                     case '>'  -> sb.append("&gt;");
                     case '"'  -> sb.append("&quot;");
                     case '\'' -> sb.append("&#x27;");
-                    case '&'  -> sb.append("&amp;");
-                    case '('  -> sb.append("&#40;");
-                    case ')'  -> sb.append("&#41;");
-                    case '#'  -> sb.append("&#35;");
                     default   -> sb.append(c);
                 }
             }

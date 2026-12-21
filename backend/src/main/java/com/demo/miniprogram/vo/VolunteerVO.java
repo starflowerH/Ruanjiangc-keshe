@@ -45,6 +45,11 @@ public class VolunteerVO {
     /** 目标高中名称 */
     private String highSchoolName;
 
+    /** 兼容旧前端字段名 targetHighSchoolName，与 highSchoolName 保持同步 */
+    public String getTargetHighSchoolName() {
+        return this.highSchoolName;
+    }
+
     /** 目标高中省份 */
     private String highSchoolProvince;
 

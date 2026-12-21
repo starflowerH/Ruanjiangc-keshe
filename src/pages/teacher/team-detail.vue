@@ -23,7 +23,7 @@
         <view class="team-detail__info-row">
           <text class="team-detail__info-label">🏫 目标高中</text>
           <text class="team-detail__info-value">{{ team.highSchoolName || '未设置' }}</text>
-          <view class="team-detail__info-edit" @tap="showHSModal = true">修改</view>
+          <view class="team-detail__info-edit" @tap="openHSModal">修改</view>
         </view>
         <view class="team-detail__info-row">
           <text class="team-detail__info-label">🏛️ 所属大学</text>
@@ -92,7 +92,7 @@
 
       <!-- 操作按钮 -->
       <view class="team-detail__actions">
-        <button class="team-detail__action-btn" @tap="showAddMemberModal = true">添加成员</button>
+        <button class="team-detail__action-btn" @tap="openAddMemberModal">添加成员</button>
         <button class="team-detail__action-btn team-detail__action-btn--warn" @tap="handleAssignCaptain">更换队长</button>
         <button class="team-detail__action-btn team-detail__action-btn--danger" @tap="handleDeleteTeam">解散队伍</button>
       </view>
@@ -122,7 +122,7 @@
       <view class="team-detail__modal-mask" @tap="showAddMemberModal = false"></view>
       <view class="team-detail__modal-content" @tap.stop>
         <text class="team-detail__modal-title">添加成员</text>
-        <picker :range="addMemberNames" @change="onAddMemberChange">
+        <picker :range="addMemberNames" :value="addMemberIndex" @change="onAddMemberChange">
           <view class="team-detail__picker">
             <text :class="['team-detail__picker-text', !addMemberForm.volunteerId && 'team-detail__picker-text--empty']">
               {{ addMemberForm.name || '请选择未组队志愿者' }}
@@ -142,7 +142,7 @@
       <view class="team-detail__modal-mask" @tap="showCaptainModal = false"></view>
       <view class="team-detail__modal-content" @tap.stop>
         <text class="team-detail__modal-title">更换队长</text>
-        <picker :range="captainMemberNames" @change="onCaptainMemberChange">
+        <picker :range="captainMemberNames" :value="captainIndex" @change="onCaptainMemberChange">
           <view class="team-detail__picker">
             <text :class="['team-detail__picker-text', !captainForm.volunteerId && 'team-detail__picker-text--empty']">
               {{ captainForm.name || '请选择新队长' }}
@@ -166,6 +166,7 @@ import NavBar from '@/components/NavBar.vue'
 import HighSchoolSearch from '@/components/HighSchoolSearch.vue'
 import * as adminApi from '@/api/admin'
 import { useUserStore } from '@/store/modules/user'
+import { safeNavigateBack } from '@/utils/nav'
 
 const userStore = useUserStore()
 const teamId = ref(null)
@@ -174,6 +175,7 @@ const members = ref([])
 const loading = ref(true)
 const loadFailed = ref(false)
 const loadError = ref('')
+const acting = ref(false)
 const expandedVolunteerId = ref(null)
 const ungroupedPool = ref([])
 
@@ -184,19 +186,27 @@ const newHighSchoolName = ref('')
 
 // 添加成员
 const showAddMemberModal = ref(false)
+const addMemberIndex = ref(0)
 const addMemberForm = reactive({ volunteerId: null, name: '' })
 
 // 更换队长
 const showCaptainModal = ref(false)
+const captainIndex = ref(0)
 const captainForm = reactive({ volunteerId: null, name: '' })
 
 onLoad((options) => {
-  teamId.value = options?.id ? Number(options.id) : null
+  const parsed = options?.id ? Number(options.id) : NaN
+  teamId.value = Number.isInteger(parsed) && parsed > 0 ? parsed : null
   loadData()
 })
 
 async function loadData() {
-  if (!teamId.value) return
+  if (!teamId.value) {
+    loading.value = false
+    loadFailed.value = true
+    loadError.value = '缺少有效的队伍ID'
+    return
+  }
   loading.value = true
   loadFailed.value = false
   loadError.value = ''
@@ -239,16 +249,24 @@ function toggleMember(volunteerId) {
 }
 
 // ========== 修改目标高中 ==========
+function openHSModal() {
+  newHighSchoolId.value = null
+  newHighSchoolName.value = ''
+  showHSModal.value = true
+}
+
 function onNewHighSchoolSelect(school) {
   newHighSchoolId.value = school.id
   newHighSchoolName.value = school.name
 }
 
 async function handleSaveHighSchool() {
+  if (acting.value) return
   if (!newHighSchoolId.value) {
     uni.showToast({ title: '请选择新目标高中', icon: 'none' })
     return
   }
+  acting.value = true
   uni.showLoading({ title: '保存中...' })
   try {
     await adminApi.updateTeamHighSchool(team.value.id, newHighSchoolId.value)
@@ -261,12 +279,26 @@ async function handleSaveHighSchool() {
   } catch (e) {
     uni.hideLoading()
     uni.showToast({ title: e.message || '保存失败', icon: 'none' })
+  } finally {
+    acting.value = false
   }
 }
 
 // ========== 添加成员 ==========
+function openAddMemberModal() {
+  if (ungroupedPool.value.length === 0) {
+    uni.showToast({ title: '当前暂无未组队志愿者可添加', icon: 'none' })
+    return
+  }
+  addMemberIndex.value = 0
+  addMemberForm.volunteerId = null
+  addMemberForm.name = ''
+  showAddMemberModal.value = true
+}
+
 function onAddMemberChange(e) {
-  const index = e.detail.value
+  const index = Number(e.detail.value) || 0
+  addMemberIndex.value = index
   const v = ungroupedPool.value[index]
   if (v) {
     addMemberForm.volunteerId = v.id
@@ -275,7 +307,12 @@ function onAddMemberChange(e) {
 }
 
 async function handleConfirmAddMember() {
-  if (!addMemberForm.volunteerId) return
+  if (acting.value) return
+  if (!addMemberForm.volunteerId) {
+    uni.showToast({ title: '请选择要添加的志愿者', icon: 'none' })
+    return
+  }
+  acting.value = true
   uni.showLoading({ title: '操作中...' })
   try {
     await adminApi.modifyTeamMember(team.value.id, { volunteerId: addMemberForm.volunteerId, action: 'ADD' })
@@ -288,17 +325,21 @@ async function handleConfirmAddMember() {
   } catch (e) {
     uni.hideLoading()
     uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+  } finally {
+    acting.value = false
   }
 }
 
 // ========== 移出成员 ==========
 function handleRemoveMember(m) {
+  if (acting.value) return
   uni.showModal({
     title: '确认移出',
     content: `将「${m.name}」移出队伍？该操作不可撤销，移出后需重新指定入队。`,
     confirmColor: '#e53e3e',
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || acting.value) return
+      acting.value = true
       uni.showLoading({ title: '操作中...' })
       try {
         await adminApi.modifyTeamMember(team.value.id, { volunteerId: m.volunteerId, action: 'REMOVE' })
@@ -308,6 +349,8 @@ function handleRemoveMember(m) {
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+      } finally {
+        acting.value = false
       }
     }
   })
@@ -320,6 +363,7 @@ function handleAssignCaptain() {
     uni.showToast({ title: '队伍没有其他成员，无法更换队长', icon: 'none' })
     return
   }
+  captainIndex.value = 0
   captainForm.volunteerId = null
   captainForm.name = ''
   showCaptainModal.value = true
@@ -332,7 +376,8 @@ const captainMemberNames = computed(() => {
 })
 
 function onCaptainMemberChange(e) {
-  const index = e.detail.value
+  const index = Number(e.detail.value) || 0
+  captainIndex.value = index
   const list = members.value.filter(m => m.volunteerId !== team.value?.captainVolunteerId)
   const target = list[index]
   if (target) {
@@ -342,7 +387,12 @@ function onCaptainMemberChange(e) {
 }
 
 async function handleConfirmCaptain() {
-  if (!captainForm.volunteerId) return
+  if (acting.value) return
+  if (!captainForm.volunteerId) {
+    uni.showToast({ title: '请选择新队长', icon: 'none' })
+    return
+  }
+  acting.value = true
   uni.showLoading({ title: '操作中...' })
   try {
     await adminApi.assignTeamCaptain(team.value.id, captainForm.volunteerId)
@@ -353,26 +403,32 @@ async function handleConfirmCaptain() {
   } catch (e) {
     uni.hideLoading()
     uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+  } finally {
+    acting.value = false
   }
 }
 
 // ========== 解散队伍 ==========
 function handleDeleteTeam() {
+  if (acting.value) return
   uni.showModal({
     title: '确认解散',
     content: `确定解散「${team.value.teamName || team.value.teamCode}」吗？队伍成员将回到未组队状态。`,
     confirmColor: '#e53e3e',
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || acting.value) return
+      acting.value = true
       uni.showLoading({ title: '解散中...' })
       try {
         await adminApi.deleteTeacherTeam(team.value.id)
         uni.hideLoading()
         uni.showToast({ title: '队伍已解散', icon: 'success' })
-        setTimeout(() => uni.navigateBack(), 800)
+        setTimeout(() => safeNavigateBack('/pages/teacher/team-manage'), 800)
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+      } finally {
+        acting.value = false
       }
     }
   })

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.demo.miniprogram.common.Result;
 import com.demo.miniprogram.dto.ForumAppealReviewDTO;
+import com.demo.miniprogram.dto.ForumAuditConfigDTO;
 import com.demo.miniprogram.dto.ForumFeaturedDTO;
 import com.demo.miniprogram.dto.ForumReportReviewDTO;
 import com.demo.miniprogram.dto.ForumReviewActionDTO;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import com.demo.miniprogram.vo.QAVO;
 
 @RestController
@@ -26,6 +28,21 @@ import com.demo.miniprogram.vo.QAVO;
 public class ForumAdminController {
     private final ForumModerationService moderationService;
     private final ForumSensitiveWordMapper sensitiveWordMapper;
+
+    @GetMapping("/audit-config")
+    @RequireRole({"SUPER_ADMIN", "NORMAL_ADMIN"})
+    public Result<Map<String, Object>> getAuditConfig() {
+        return Result.ok(Map.of("postAuditEnabled", moderationService.isForumPostAuditEnabled()));
+    }
+
+    @PutMapping("/audit-config")
+    @RequireRole("SUPER_ADMIN")
+    public Result<Map<String, Object>> updateAuditConfig(@RequestAttribute("requesterId") Integer adminId,
+                                                         @Valid @RequestBody ForumAuditConfigDTO body) {
+        boolean enabled = moderationService.setForumPostAuditEnabled(Boolean.TRUE.equals(body.getPostAuditEnabled()), adminId);
+        return Result.ok(enabled ? "已开启帖子审核" : "已关闭帖子审核，用户发帖将直接发布",
+                Map.of("postAuditEnabled", enabled));
+    }
 
     @PostMapping("/moderators/{volunteerId}")
     @RequireRole("SUPER_ADMIN")

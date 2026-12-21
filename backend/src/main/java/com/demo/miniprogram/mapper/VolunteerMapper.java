@@ -37,11 +37,11 @@ public interface VolunteerMapper extends BaseMapper<Volunteer> {
      */
     @Select("<script>"
             + "SELECT v.id, v.name, v.phone, v.wechat_id, v.student_no, v.gender, v.email, v.grade, v.major, "
-            + "       v.is_captain_applicant, v.status, v.created_at, v.cancelled_at, "
+            + "       v.is_captain_applicant, v.status, v.created_at, v.cancelled_at, v.cancel_reason, "
             + "       u.name AS university_name, "
             + "       h.name AS high_school_name, h.province AS high_school_province, h.city AS high_school_city, "
-            + "       EXISTS(SELECT 1 FROM forum_moderator_grant fm WHERE fm.volunteer_id = v.id AND fm.active = 1) AS forum_moderator_granted, "
-            + "       EXISTS(SELECT 1 FROM volunteer_promotion_grant pg WHERE pg.volunteer_id = v.id AND pg.active = 1) AS promotion_manager_granted "
+            + "       EXISTS(SELECT 1 FROM forum_moderator_grant fm WHERE fm.volunteer_id = v.id AND fm.university_id = v.university_id AND fm.active = 1) AS forum_moderator_granted, "
+            + "       EXISTS(SELECT 1 FROM volunteer_promotion_grant pg WHERE pg.volunteer_id = v.id AND pg.university_id = v.university_id AND pg.active = 1) AS promotion_manager_granted "
             + "FROM volunteer v "
             + "LEFT JOIN university u ON v.university_id = u.id "
             + "LEFT JOIN high_school h ON v.target_high_school_id = h.id "
@@ -50,9 +50,9 @@ public interface VolunteerMapper extends BaseMapper<Volunteer> {
             + "  <if test='city != null and city != \"\"'> AND u.city = #{city} </if>"
             + "  <if test='highSchoolId != null'> AND v.target_high_school_id = #{highSchoolId} </if>"
             + "  <if test='status != null and status != \"\"'> AND v.status = #{status} </if>"
-            + "  <if test='keyword != null and keyword != \"\"'> AND (v.name LIKE CONCAT('%',#{keyword},'%') OR v.phone LIKE CONCAT('%',#{keyword},'%')) </if>"
+            + "  <if test='keyword != null and keyword != \"\"'> AND (v.name LIKE CONCAT('%',#{keyword},'%') OR v.phone LIKE CONCAT('%',#{keyword},'%') OR u.name LIKE CONCAT('%',#{keyword},'%')) </if>"
             + "</where>"
-            + "ORDER BY v.created_at DESC"
+            + "ORDER BY v.created_at DESC, v.id DESC"
             + "</script>")
     IPage<VolunteerVO> selectVolunteerPage(Page<VolunteerVO> page,
                                            @Param("universityId") Integer universityId,
@@ -72,7 +72,8 @@ public interface VolunteerMapper extends BaseMapper<Volunteer> {
             + "FROM volunteer v "
             + "LEFT JOIN university u ON v.university_id = u.id "
             + "LEFT JOIN user_wechat uw ON v.openid = uw.openid "
-            + "WHERE v.target_high_school_id = #{highSchoolId} "
+            + "WHERE (v.target_high_school_id = #{highSchoolId} "
+            + "       OR EXISTS (SELECT 1 FROM volunteer_high_school vhs WHERE vhs.volunteer_id = v.id AND vhs.high_school_id = #{highSchoolId})) "
             + "  AND v.status = 'APPROVED' "
             + "ORDER BY u.name, v.is_captain_applicant DESC")
     List<VolunteerPublicVO> selectPublicByHighSchool(@Param("highSchoolId") Integer highSchoolId);
@@ -81,14 +82,14 @@ public interface VolunteerMapper extends BaseMapper<Volunteer> {
      * 根据openid查询自己的报名记录（分页）
      */
     @Select("SELECT v.id, v.name, v.phone, v.wechat_id, v.student_no, v.gender, v.email, v.grade, v.major, "
-            + "       v.is_captain_applicant, v.status, v.created_at, "
+            + "       v.is_captain_applicant, v.status, v.created_at, v.cancelled_at, v.cancel_reason, "
             + "       u.name AS university_name, "
             + "       h.name AS high_school_name, h.province AS high_school_province, h.city AS high_school_city "
             + "FROM volunteer v "
             + "LEFT JOIN university u ON v.university_id = u.id "
             + "LEFT JOIN high_school h ON v.target_high_school_id = h.id "
             + "WHERE v.openid = #{openid} "
-            + "ORDER BY v.created_at DESC")
+            + "ORDER BY v.created_at DESC, v.id DESC")
     IPage<VolunteerVO> selectMyApply(Page<VolunteerVO> page, @Param("openid") String openid);
 
     /**

@@ -71,11 +71,16 @@ public class AdminController {
         stats.put("pendingCount", volunteerMapper.selectCount(
                 new LambdaQueryWrapper<Volunteer>().eq(Volunteer::getStatus, "PENDING")));
         stats.put("teamCount", promoTeamMapper.selectCount(null));
-        // 问答总数只统计已通过审核的帖子（待审核帖子不对外展示）
+        // 问答总数排除已下架/隐藏的论坛帖（仅统计公开论坛帖与已通过的一对一问答）
         stats.put("qaCount", qaMapper.selectCount(
-                new LambdaQueryWrapper<QuestionAnswer>().eq(QuestionAnswer::getAuditStatus, "APPROVED")));
+                new LambdaQueryWrapper<QuestionAnswer>()
+                        .eq(QuestionAnswer::getAuditStatus, "APPROVED")
+                        .and(w -> w.eq(QuestionAnswer::getIsPublic, 1)
+                                .or().isNotNull(QuestionAnswer::getTargetVolunteerId))));
         stats.put("studentCount", studentMapper.selectCount(null));
-        stats.put("commentCount", commentMapper.selectCount(null));
+        // 评论总数仅统计可见评论（排除被举报隐藏的违规评论）
+        stats.put("commentCount", commentMapper.selectCount(
+                new LambdaQueryWrapper<ForumComment>().eq(ForumComment::getStatus, "VISIBLE")));
         return Result.ok(stats);
     }
 
@@ -257,12 +262,12 @@ public class AdminController {
     /* ==================== 问答管理（仅超级管理员） ==================== */
 
     /**
-     * 查看待审核的问答列表
+     * 查看待审核的论坛帖子列表（排除一对一私密提问）
      */
     @GetMapping("/qa/pending")
     @RequireRole("SUPER_ADMIN")
     public Result<IPage<QAVO>> pendingQuestions(@Valid PageQueryDTO queryDTO) {
-        return Result.ok(qaService.listQuestions(queryDTO, null, null, "PENDING", null));
+        return Result.ok(qaService.listPendingForumQuestions(queryDTO));
     }
 
     /**
@@ -270,8 +275,10 @@ public class AdminController {
      */
     @PostMapping("/qa/audit")
     @RequireRole("SUPER_ADMIN")
-    public Result<String> auditQA(@Valid @RequestBody AuditDTO auditDTO) {
-        qaService.auditQuestion(auditDTO);
+    public Result<String> auditQA(
+            @RequestAttribute(value = "requesterId", required = false) Integer adminId,
+            @Valid @RequestBody AuditDTO auditDTO) {
+        qaService.auditQuestion(auditDTO, adminId);
         return Result.ok("审核完成");
     }
 

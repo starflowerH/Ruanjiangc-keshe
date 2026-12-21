@@ -169,12 +169,11 @@ public class TeamController {
         if (volunteerId == null) {
             throw new BusinessException("请先完成志愿者报名");
         }
-        Object teamIdObj = body.get("teamId");
-        if (teamIdObj == null) {
+        Integer teamId = parseInteger(body.get("teamId"));
+        if (teamId == null) {
             throw new BusinessException("队伍ID不能为空");
         }
-        Integer teamId = ((Number) teamIdObj).intValue();
-        String description = (String) body.get("description");
+        String description = body.get("description") == null ? null : String.valueOf(body.get("description"));
         TeamVO team = teamService.updateDescription(volunteerId, teamId, description);
         return Result.ok("队伍简介已更新", team);
     }
@@ -230,15 +229,15 @@ public class TeamController {
         if (volunteerId == null) {
             throw new BusinessException("请先完成志愿者报名");
         }
-        Integer teamId = (Integer) body.get("teamId");
-        String applyRole = (String) body.get("applyRole");
-        String reason = (String) body.get("reason");
+        Integer teamId = parseInteger(body.get("teamId"));
+        String applyRole = body.get("applyRole") == null ? null : String.valueOf(body.get("applyRole"));
+        String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
 
         if (teamId == null) {
             throw new BusinessException("队伍ID不能为空");
         }
-        if (!"CAPTAIN".equals(applyRole) && !"CAPTAIN_TRANSFER".equals(applyRole)) {
-            throw new BusinessException("仅支持申请队长或队长转让");
+        if (!"CAPTAIN".equals(applyRole)) {
+            throw new BusinessException("仅支持申请成为队长，队长转让请通过转让入口操作");
         }
 
         teamService.applyForRole(volunteerId, teamId, applyRole, reason);
@@ -261,9 +260,9 @@ public class TeamController {
         if (volunteerId == null) {
             throw new BusinessException("请先完成志愿者报名");
         }
-        Integer teamId = (Integer) body.get("teamId");
-        Integer targetVolunteerId = (Integer) body.get("targetVolunteerId");
-        String reason = (String) body.get("reason");
+        Integer teamId = parseInteger(body.get("teamId"));
+        Integer targetVolunteerId = parseInteger(body.get("targetVolunteerId"));
+        String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
 
         if (teamId == null) {
             throw new BusinessException("队伍ID不能为空");
@@ -294,6 +293,14 @@ public class TeamController {
     }
 
     /* ==================== 私有方法 ==================== */
+
+    private Integer parseInteger(Object value) {
+        if (value instanceof Number n) return n.intValue();
+        if (value instanceof String s && !s.isBlank()) {
+            try { return Integer.valueOf(s.trim()); } catch (NumberFormatException ignored) { }
+        }
+        return null;
+    }
 
     /**
      * 解析志愿者ID：优先用 JWT 中的 relatedId，若为空则通过 openid 查询

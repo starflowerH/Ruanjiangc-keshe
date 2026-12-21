@@ -55,8 +55,10 @@ public class TeamService {
     private final TeamOverrideMapper teamOverrideMapper;
     private final TeamRoleApplicationMapper roleApplicationMapper;
     private final VolunteerMapper volunteerMapper;
+    private final VolunteerHighSchoolMapper volunteerHighSchoolMapper;
     private final HighSchoolMapper highSchoolMapper;
     private final UniversityMapper universityMapper;
+    private final NotificationService notificationService;
     private final ThreadPoolTaskExecutor taskExecutor;
 
     /** 队伍号字符池：大写字母 + 数字 */
@@ -95,12 +97,8 @@ public class TeamService {
 
     @Transactional
     public TeamVO createTeam(Integer volunteerId, String teamName, String contactPhone, String contactWechat) {
-        // 检查是否已在某个队伍中
-        TeamMember existing = teamMemberMapper.selectOne(
-                new LambdaQueryWrapper<TeamMember>()
-                        .eq(TeamMember::getVolunteerId, volunteerId)
-        );
-        if (existing != null) {
+        // 校验：不能重复入队（同时覆盖自由队 team_member 与老师手动入队 team_override IN）
+        if (findMyTeam(volunteerId) != null) {
             throw new BusinessException("您已在队伍中，请先退出当前队伍");
         }
 
@@ -127,13 +125,18 @@ public class TeamService {
             throw new BusinessException("该目标高中已有队伍，请通过队伍号加入或联系老师");
         }
 
+        String trimmedTeamName = teamName != null ? teamName.trim() : "";
+        if (trimmedTeamName.length() > 50) {
+            throw new BusinessException("队伍名称不能超过50个字");
+        }
+
         // 生成唯一队伍号
         String teamCode = generateUniqueTeamCode();
 
         // 创建队伍，记录目标高中和大学
         PromoTeam team = new PromoTeam();
         team.setTeamCode(teamCode);
-        team.setTeamName(teamName);
+        team.setTeamName(trimmedTeamName.isEmpty() ? null : trimmedTeamName);
         team.setCaptainVolunteerId(volunteerId);
         team.setHighSchoolId(creator.getTargetHighSchoolId());
         team.setUniversityId(creator.getUniversityId());
@@ -169,12 +172,8 @@ public class TeamService {
      */
     @Transactional
     public TeamVO joinTeam(Integer volunteerId, String teamCode) {
-        // 检查是否已在某个队伍中
-        TeamMember existing = teamMemberMapper.selectOne(
-                new LambdaQueryWrapper<TeamMember>()
-                        .eq(TeamMember::getVolunteerId, volunteerId)
-        );
-        if (existing != null) {
+        // 校验：不能重复入队（同时覆盖自由队 team_member 与老师手动入队 team_override IN）
+        if (findMyTeam(volunteerId) != null) {
             throw new BusinessException("您已在队伍中，请先退出当前队伍");
         }
 
@@ -208,6 +207,14 @@ public class TeamService {
                     + "您选择的目标高中是「" + myHsName + "」\n"
                     + "只有前往同一所高中的志愿者才能组建队伍");
         }
+
+        // 清理可能残留的 OUT 覆盖记录，防止恢复资格或重新入队后被 getEffectiveMembers 隐藏
+        teamOverrideMapper.delete(
+                new LambdaQueryWrapper<TeamOverride>()
+                        .eq(TeamOverride::getPromoTeamId, team.getId())
+                        .eq(TeamOverride::getVolunteerId, volunteerId)
+                        .eq(TeamOverride::getAction, "OUT")
+        );
 
         // 加入队伍
         TeamMember member = new TeamMember();
@@ -243,63 +250,94 @@ public class TeamService {
                 new LambdaQueryWrapper<TeamMember>()
                         .eq(TeamMember::getVolunteerId, volunteerId)
         );
-        if (member == null) {
-            // 自动/手动组队成员（无 team_member 记录）：写 OUT override 移出组合派生队伍
-            if (volunteerId.equals(team.getCaptainVolunteerId())) {
-                // 队长退出需先转让或解散（与自由队规则一致）
-                throw new BusinessException("队长不能直接退出，请先转让队长或解散队伍");
-            }
-            // 同一 (队,人) 的 IN 与 OUT 互斥：先删旧 override 再写 OUT（与 removeMemberFromTeam 一致）
-            teamOverrideMapper.delete(
-                    new LambdaQueryWrapper<TeamOverride>()
-                            .eq(TeamOverride::getPromoTeamId, team.getId())
-                            .eq(TeamOverride::getVolunteerId, volunteerId)
-            );
-            upsertOverride(team.getId(), volunteerId, "OUT");
-            log.info("自动队成员退出队伍: volunteerId={}, teamId={}", volunteerId, team.getId());
-            return;
-        }
+        boolean isCaptain = volunteerId.equals(team.getCaptainVolunteerId())
+                || (member != null && "CAPTAIN".equals(member.getRole()));
 
-        // 如果是队长，需要先转让或解散队伍
-        if ("CAPTAIN".equals(member.getRole())) {
-            // 检查是否有其他成员可以接任
+        if (isCaptain) {
+            // 优先移交给其他有效成员（team_member 或 team_override IN）
             TeamMember nextMember = teamMemberMapper.selectOne(
                     new LambdaQueryWrapper<TeamMember>()
-                            .eq(TeamMember::getTeamId, member.getTeamId())
+                            .eq(TeamMember::getTeamId, team.getId())
                             .ne(TeamMember::getVolunteerId, volunteerId)
                             .last("LIMIT 1")
             );
             if (nextMember != null) {
-                // 指定一个成员为队长
                 nextMember.setRole("CAPTAIN");
                 teamMemberMapper.updateById(nextMember);
-                team.setCaptainVolunteerId(nextMember.getVolunteerId());
-                promoTeamMapper.updateById(team);
+                promoTeamMapper.update(null, new LambdaUpdateWrapper<PromoTeam>()
+                        .eq(PromoTeam::getId, team.getId())
+                        .set(PromoTeam::getCaptainVolunteerId, nextMember.getVolunteerId())
+                        .set(PromoTeam::getCaptainContactPhone, null)
+                        .set(PromoTeam::getCaptainContactWechat, null));
             } else {
-                // 队伍只剩队长一人，解散队伍
-                teamMemberMapper.deleteById(member.getId());
-                promoTeamMapper.deleteById(team.getId());
-                // 清理该队遗留的待审核申请（队长/转让），避免管理员审核时碰到已解散队伍
-                List<TeamRoleApplication> staleApps = roleApplicationMapper.selectList(
-                        new LambdaQueryWrapper<TeamRoleApplication>()
-                                .eq(TeamRoleApplication::getTeamId, team.getId())
-                                .eq(TeamRoleApplication::getStatus, "PENDING")
+                TeamOverride nextOverride = teamOverrideMapper.selectOne(
+                        new LambdaQueryWrapper<TeamOverride>()
+                                .eq(TeamOverride::getPromoTeamId, team.getId())
+                                .eq(TeamOverride::getAction, "IN")
+                                .ne(TeamOverride::getVolunteerId, volunteerId)
+                                .last("LIMIT 1")
                 );
-                if (!staleApps.isEmpty()) {
-                    for (TeamRoleApplication app : staleApps) {
-                        app.setStatus("REJECTED");
-                        app.setReviewedAt(LocalDateTime.now());
+                if (nextOverride != null) {
+                    promoTeamMapper.update(null, new LambdaUpdateWrapper<PromoTeam>()
+                            .eq(PromoTeam::getId, team.getId())
+                            .set(PromoTeam::getCaptainVolunteerId, nextOverride.getVolunteerId())
+                            .set(PromoTeam::getCaptainContactPhone, null)
+                            .set(PromoTeam::getCaptainContactWechat, null));
+                } else {
+                    // 队伍只剩队长一人，解散队伍并清理成员、override 与待审核申请
+                    if (member != null) {
+                        teamMemberMapper.deleteById(member.getId());
                     }
-                    staleApps.forEach(roleApplicationMapper::updateById);
-                    log.info("队伍解散，清理待审核申请: teamId={}, count={}", team.getId(), staleApps.size());
+                    teamOverrideMapper.delete(
+                            new LambdaQueryWrapper<TeamOverride>().eq(TeamOverride::getPromoTeamId, team.getId())
+                    );
+                    promoTeamMapper.deleteById(team.getId());
+                    rejectPendingApplicationsForTeam(team.getId());
+                    log.info("队伍已解散: teamId={}", team.getId());
+                    return;
                 }
-                log.info("队伍已解散: teamId={}", team.getId());
-                return;
             }
         }
 
-        teamMemberMapper.deleteById(member.getId());
-        log.info("成员退出队伍: volunteerId={}, teamId={}", volunteerId, member.getTeamId());
+        if (member != null) {
+            teamMemberMapper.deleteById(member.getId());
+        }
+        // 同时清理可能存在的 IN 覆盖，防止跨高中队长/老师加队成员退出后残留幽灵成员
+        teamOverrideMapper.delete(
+                new LambdaQueryWrapper<TeamOverride>()
+                        .eq(TeamOverride::getPromoTeamId, team.getId())
+                        .eq(TeamOverride::getVolunteerId, volunteerId)
+                        .eq(TeamOverride::getAction, "IN")
+        );
+        rejectPendingApplicationsForVolunteer(team.getId(), volunteerId);
+        log.info("成员退出队伍: volunteerId={}, teamId={}", volunteerId, team.getId());
+    }
+
+    private void rejectPendingApplicationsForTeam(Integer teamId) {
+        List<TeamRoleApplication> staleApps = roleApplicationMapper.selectList(
+                new LambdaQueryWrapper<TeamRoleApplication>()
+                        .eq(TeamRoleApplication::getTeamId, teamId)
+                        .eq(TeamRoleApplication::getStatus, "PENDING")
+        );
+        for (TeamRoleApplication app : staleApps) {
+            app.setStatus("REJECTED");
+            app.setReviewedAt(LocalDateTime.now());
+            roleApplicationMapper.updateById(app);
+        }
+    }
+
+    private void rejectPendingApplicationsForVolunteer(Integer teamId, Integer volunteerId) {
+        List<TeamRoleApplication> staleApps = roleApplicationMapper.selectList(
+                new LambdaQueryWrapper<TeamRoleApplication>()
+                        .eq(TeamRoleApplication::getTeamId, teamId)
+                        .eq(TeamRoleApplication::getVolunteerId, volunteerId)
+                        .eq(TeamRoleApplication::getStatus, "PENDING")
+        );
+        for (TeamRoleApplication app : staleApps) {
+            app.setStatus("REJECTED");
+            app.setReviewedAt(LocalDateTime.now());
+            roleApplicationMapper.updateById(app);
+        }
     }
 
     /* ==================== 查询 ==================== */
@@ -539,80 +577,70 @@ public class TeamService {
                         .eq(TeamOverride::getPromoTeamId, team.getId())
                         .eq(TeamOverride::getAction, "IN")) > 0;
 
-        if (freeTeam) {
-            // ===== 自由组队队伍：以 team_member 为准 =====
-            for (TeamMember tm : teamMemberMapper.selectList(
-                    new LambdaQueryWrapper<TeamMember>()
-                            .eq(TeamMember::getTeamId, team.getId())
-                            .last("ORDER BY CASE role WHEN 'CAPTAIN' THEN 0 ELSE 1 END"))) {
-                // OUT 记录排除（移出时 team_member 记录会被删除，此处双保险）
-                Long outCnt = teamOverrideMapper.selectCount(
-                        new LambdaQueryWrapper<TeamOverride>()
-                                .eq(TeamOverride::getPromoTeamId, team.getId())
-                                .eq(TeamOverride::getVolunteerId, tm.getVolunteerId())
-                                .eq(TeamOverride::getAction, "OUT"));
-                if (outCnt > 0) {
-                    continue;
-                }
-                Volunteer v = volunteerMapper.selectById(tm.getVolunteerId());
-                if (v == null) continue;
-                MemberVO vo = new MemberVO();
-                vo.setVolunteerId(v.getId());
-                vo.setName(v.getName());
-                if (includeContact) {
-                    vo.setPhone(v.getPhone());
-                }
-                vo.setMajor(v.getMajor());
-                vo.setGrade(v.getGrade());
-                vo.setRole(tm.getRole());
-                vo.setIsCaptain("CAPTAIN".equals(tm.getRole()));
-                if (v.getUniversityId() != null) {
-                    var uni = universityMapper.selectById(v.getUniversityId());
-                    vo.setUniversityName(uni != null ? uni.getName() : "");
-                }
-                memberMap.put(v.getId(), vo);
-            }
-            // 补充老师手动指定入队（IN override）但未写入 team_member 的成员
-            for (TeamOverride o : teamOverrideMapper.selectList(
+        // 统一以显式成员记录（team_member + team_override IN）为准，同时过滤 OUT 覆盖与非 APPROVED 志愿者；
+        // 修复老师建无队长队伍后通过 team_override(IN) 添加成员被 isFreeTeam=false 误判为空队的问题。
+        for (TeamMember tm : teamMemberMapper.selectList(
+                new LambdaQueryWrapper<TeamMember>()
+                        .eq(TeamMember::getTeamId, team.getId())
+                        .last("ORDER BY CASE role WHEN 'CAPTAIN' THEN 0 ELSE 1 END"))) {
+            Long outCnt = teamOverrideMapper.selectCount(
                     new LambdaQueryWrapper<TeamOverride>()
                             .eq(TeamOverride::getPromoTeamId, team.getId())
-                            .eq(TeamOverride::getAction, "IN"))) {
-                if (memberMap.containsKey(o.getVolunteerId())) {
-                    continue;
-                }
-                Volunteer v = volunteerMapper.selectById(o.getVolunteerId());
-                if (v == null) continue;
-                MemberVO vo = new MemberVO();
-                vo.setVolunteerId(v.getId());
-                vo.setName(v.getName());
-                if (includeContact) {
-                    vo.setPhone(v.getPhone());
-                }
-                vo.setMajor(v.getMajor());
-                vo.setGrade(v.getGrade());
-                vo.setRole("MEMBER");
-                vo.setIsCaptain(false);
-                if (v.getUniversityId() != null) {
-                    var uni = universityMapper.selectById(v.getUniversityId());
-                    vo.setUniversityName(uni != null ? uni.getName() : "");
-                }
-                memberMap.put(v.getId(), vo);
+                            .eq(TeamOverride::getVolunteerId, tm.getVolunteerId())
+                            .eq(TeamOverride::getAction, "OUT"));
+            if (outCnt > 0) {
+                continue;
             }
-        } else {
-            // ===== 自动/手动组队队伍：派生成员 + override 修正（SQL 已处理 IN/OUT） =====
-            // Legacy teams without a snapshot are intentionally empty until an administrator
-            // explicitly rebuilds or assigns their members.
-            List<MemberVO> derived = Collections.emptyList();
-            for (MemberVO m : derived) {
-                // selectTeamMembers 统一返回 phone，非老师详情场景剥离开来
-                if (!includeContact) {
-                    m.setPhone(null);
-                }
-                memberMap.put(m.getVolunteerId(), m);
+            Volunteer v = volunteerMapper.selectById(tm.getVolunteerId());
+            if (v == null || !"APPROVED".equals(v.getStatus())) continue;
+            MemberVO vo = new MemberVO();
+            vo.setVolunteerId(v.getId());
+            vo.setName(v.getName());
+            if (includeContact) {
+                vo.setPhone(v.getPhone());
             }
+            vo.setMajor(v.getMajor());
+            vo.setGrade(v.getGrade());
+            boolean isCap = "CAPTAIN".equals(tm.getRole())
+                    || (team.getCaptainVolunteerId() != null && team.getCaptainVolunteerId().equals(v.getId()));
+            vo.setRole(isCap ? "CAPTAIN" : "MEMBER");
+            vo.setIsCaptain(isCap);
+            if (v.getUniversityId() != null) {
+                var uni = universityMapper.selectById(v.getUniversityId());
+                vo.setUniversityName(uni != null ? uni.getName() : "");
+            }
+            memberMap.put(v.getId(), vo);
+        }
+        for (TeamOverride o : teamOverrideMapper.selectList(
+                new LambdaQueryWrapper<TeamOverride>()
+                        .eq(TeamOverride::getPromoTeamId, team.getId())
+                        .eq(TeamOverride::getAction, "IN"))) {
+            if (memberMap.containsKey(o.getVolunteerId())) {
+                continue;
+            }
+            Volunteer v = volunteerMapper.selectById(o.getVolunteerId());
+            if (v == null || !"APPROVED".equals(v.getStatus())) continue;
+            MemberVO vo = new MemberVO();
+            vo.setVolunteerId(v.getId());
+            vo.setName(v.getName());
+            if (includeContact) {
+                vo.setPhone(v.getPhone());
+            }
+            vo.setMajor(v.getMajor());
+            vo.setGrade(v.getGrade());
+            boolean isCap = team.getCaptainVolunteerId() != null && team.getCaptainVolunteerId().equals(v.getId());
+            vo.setRole(isCap ? "CAPTAIN" : "MEMBER");
+            vo.setIsCaptain(isCap);
+            if (v.getUniversityId() != null) {
+                var uni = universityMapper.selectById(v.getUniversityId());
+                vo.setUniversityName(uni != null ? uni.getName() : "");
+            }
+            memberMap.put(v.getId(), vo);
         }
 
-        return new ArrayList<>(memberMap.values());
+        List<MemberVO> result = new ArrayList<>(memberMap.values());
+        result.sort((a, b) -> Boolean.compare(Boolean.TRUE.equals(b.getIsCaptain()), Boolean.TRUE.equals(a.getIsCaptain())));
+        return result;
     }
 
     /* ==================== 队长转让 ==================== */
@@ -637,6 +665,9 @@ public class TeamService {
         if (!captainId.equals(team.getCaptainVolunteerId())) {
             throw new BusinessException("只有队长才能转让队长身份");
         }
+        if (captainId.equals(targetId)) {
+            throw new BusinessException("不能将队长身份转让给自己");
+        }
 
         // 验证目标是队伍成员（P1-5：统一判定，自动队成员也可作为转让目标）
         if (!isTeamMember(team, targetId)) {
@@ -655,12 +686,16 @@ public class TeamService {
             throw new BusinessException("您已有待审核的转让申请，请等待审核结果");
         }
 
-        // 创建转让申请（reason 中记录目标人ID）
+        // 创建转让申请（reason 中记录目标人ID，限制长度防止超出 varchar(200)）
+        String safeReason = reason != null ? reason.trim() : "";
+        if (safeReason.length() > 160) {
+            safeReason = safeReason.substring(0, 160);
+        }
         TeamRoleApplication application = new TeamRoleApplication();
         application.setTeamId(teamId);
         application.setVolunteerId(captainId);
         application.setApplyRole("CAPTAIN_TRANSFER");
-        application.setReason("转让给:" + targetId + ";" + (reason != null ? reason : ""));
+        application.setReason("转让给:" + targetId + ";" + safeReason);
         application.setStatus("PENDING");
         application.setCreatedAt(LocalDateTime.now());
         roleApplicationMapper.insert(application);
@@ -702,6 +737,9 @@ public class TeamService {
             throw new BusinessException("您已有待审核的申请，请等待审核结果");
         }
 
+        if (!"CAPTAIN".equals(applyRole)) {
+            throw new BusinessException("仅支持申请成为队长");
+        }
         // 如果申请队长，检查是否已有队长
         if ("CAPTAIN".equals(applyRole)) {
             if (team.getCaptainVolunteerId() != null) {
@@ -755,77 +793,75 @@ public class TeamService {
                 return;
             }
 
-            // P1-8：审核通过前重新验证成员资格（自由队/自动队统一判定），
-            // 防止申请人已退队/被移出后仍被提升；转让场景目标必须仍是有效成员
             boolean applicantValid = isTeamMember(team, application.getVolunteerId());
             boolean transferTargetValid = true;
+            Integer transferTargetId = null;
             if (applicantValid && "CAPTAIN_TRANSFER".equals(application.getApplyRole())) {
-                Integer targetId = parseTransferTargetId(application.getReason());
-                transferTargetValid = targetId != null && isTeamMember(team, targetId);
+                // 转让申请还必须验证申请人当前仍是该队队长，防止老师更换队长后旧转让申请劫持队长位
+                if (!application.getVolunteerId().equals(team.getCaptainVolunteerId())) {
+                    applicantValid = false;
+                } else {
+                    transferTargetId = parseTransferTargetId(application.getReason());
+                    transferTargetValid = transferTargetId != null
+                            && !transferTargetId.equals(application.getVolunteerId())
+                            && isTeamMember(team, transferTargetId);
+                }
             }
             if (!applicantValid || !transferTargetValid) {
-                // 拒绝落库需独立事务：BusinessException 会回滚当前事务，
-                // 直接 set+update+throw 会把 REJECTED 一起回滚，申请将永远卡在 PENDING
                 application.setStatus("REJECTED");
                 application.setReviewedBy(adminId);
                 application.setReviewedAt(LocalDateTime.now());
                 TransactionTemplate rejectionTx = new TransactionTemplate(transactionManager);
                 rejectionTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
                 rejectionTx.executeWithoutResult(status -> roleApplicationMapper.updateById(application));
-                log.warn("审核拒绝：成员已不在队伍中: applicationId={}, volunteerId={}, teamId={}",
+                log.warn("审核拒绝：成员或队长资格已变化: applicationId={}, volunteerId={}, teamId={}",
                         applicationId, application.getVolunteerId(), application.getTeamId());
-                throw new BusinessException("成员已不在队伍中，申请已拒绝");
+                throw new BusinessException("队伍成员或队长状态已变化，申请已自动拒绝");
             }
-            TeamMember member = teamMemberMapper.selectOne(
-                    new LambdaQueryWrapper<TeamMember>()
-                            .eq(TeamMember::getTeamId, application.getTeamId())
-                            .eq(TeamMember::getVolunteerId, application.getVolunteerId())
-            );
-
-            if ("CAPTAIN".equals(application.getApplyRole())) {
-                // 如果有旧队长，降为普通成员
-                if (team.getCaptainVolunteerId() != null) {
-                    TeamMember oldCaptain = teamMemberMapper.selectOne(
-                            new LambdaQueryWrapper<TeamMember>()
-                                    .eq(TeamMember::getTeamId, application.getTeamId())
-                                    .eq(TeamMember::getRole, "CAPTAIN")
-                    );
-                    if (oldCaptain != null) {
-                        oldCaptain.setRole("MEMBER");
-                        teamMemberMapper.updateById(oldCaptain);
-                    }
+            Integer newCaptainId = "CAPTAIN".equals(application.getApplyRole())
+                    ? application.getVolunteerId()
+                    : transferTargetId;
+            if (newCaptainId != null) {
+                // 将原所有 CAPTAIN 记录降级为 MEMBER，防止出现双队长
+                teamMemberMapper.update(null, new LambdaUpdateWrapper<TeamMember>()
+                        .eq(TeamMember::getTeamId, application.getTeamId())
+                        .eq(TeamMember::getRole, "CAPTAIN")
+                        .set(TeamMember::getRole, "MEMBER"));
+                TeamMember newCaptainMember = teamMemberMapper.selectOne(
+                        new LambdaQueryWrapper<TeamMember>()
+                                .eq(TeamMember::getTeamId, application.getTeamId())
+                                .eq(TeamMember::getVolunteerId, newCaptainId)
+                );
+                if (newCaptainMember != null) {
+                    newCaptainMember.setRole("CAPTAIN");
+                    teamMemberMapper.updateById(newCaptainMember);
                 }
-                team.setCaptainVolunteerId(application.getVolunteerId());
-                if (member != null) {
-                    member.setRole("CAPTAIN");
-                    teamMemberMapper.updateById(member);
-                }
-            } else if ("CAPTAIN_TRANSFER".equals(application.getApplyRole())) {
-                // 从 reason 中解析目标人ID（格式："转让给:targetId;理由"）
-                Integer targetId = parseTransferTargetId(application.getReason());
-                if (targetId != null) {
-                    // 旧队长降为普通成员
-                    if (member != null) {
-                        member.setRole("MEMBER");
-                        teamMemberMapper.updateById(member);
-                    }
-                    // 目标成员升为队长
-                    TeamMember targetMember = teamMemberMapper.selectOne(
-                            new LambdaQueryWrapper<TeamMember>()
-                                    .eq(TeamMember::getTeamId, application.getTeamId())
-                                    .eq(TeamMember::getVolunteerId, targetId)
-                    );
-                    if (targetMember != null) {
-                        targetMember.setRole("CAPTAIN");
-                        teamMemberMapper.updateById(targetMember);
-                    }
-                    team.setCaptainVolunteerId(targetId);
-                }
+                // 更换队长时同步清空原队长联系方式，避免隐私泄露给新队长
+                promoTeamMapper.update(null, new LambdaUpdateWrapper<PromoTeam>()
+                        .eq(PromoTeam::getId, team.getId())
+                        .set(PromoTeam::getCaptainVolunteerId, newCaptainId)
+                        .set(PromoTeam::getCaptainContactPhone, null)
+                        .set(PromoTeam::getCaptainContactWechat, null));
             }
-
-            promoTeamMapper.updateById(team);
+            String teamLabel = team.getTeamName() != null ? team.getTeamName() : "宣传队伍";
+            notificationService.createSystemNotification(
+                    application.getVolunteerId(), "volunteer", "队长申请已通过",
+                    "CAPTAIN_TRANSFER".equals(application.getApplyRole())
+                            ? "您的队伍「" + teamLabel + "」队长转让申请已通过"
+                            : "您已成为队伍「" + teamLabel + "」的队长，请及时维护队长通讯方式",
+                    team.getId(), "team", teamLabel);
+            if ("CAPTAIN_TRANSFER".equals(application.getApplyRole()) && transferTargetId != null) {
+                notificationService.createSystemNotification(
+                        transferTargetId, "volunteer", "已接任队长",
+                        "您已接任队伍「" + teamLabel + "」的队长，请及时维护队长通讯方式",
+                        team.getId(), "team", teamLabel);
+            }
             log.info("角色申请通过: applicationId={}, applyRole={}", applicationId, application.getApplyRole());
         } else {
+            notificationService.createSystemNotification(
+                    application.getVolunteerId(), "volunteer", "队长申请未通过",
+                    "您的队伍角色申请未通过审核",
+                    application.getTeamId(), "team", "队伍角色申请");
             log.info("角色申请拒绝: applicationId={}", applicationId);
         }
     }
@@ -857,6 +893,18 @@ public class TeamService {
                 item.put("volunteerName", volunteer.getName());
                 item.put("volunteerMajor", volunteer.getMajor());
                 item.put("volunteerGrade", volunteer.getGrade());
+            }
+
+            // 转让申请附加目标接收人信息，便于审核页展示
+            if ("CAPTAIN_TRANSFER".equals(app.getApplyRole())) {
+                Integer targetId = parseTransferTargetId(app.getReason());
+                if (targetId != null) {
+                    item.put("targetVolunteerId", targetId);
+                    Volunteer target = volunteerMapper.selectById(targetId);
+                    if (target != null) {
+                        item.put("targetVolunteerName", target.getName());
+                    }
+                }
             }
 
             // 查询队伍信息
@@ -1032,9 +1080,14 @@ public class TeamService {
             throw new BusinessException("该高中已存在队伍，不能再创建");
         }
 
+        String trimmedName = teamName != null ? teamName.trim() : "";
+        if (trimmedName.length() > 50) {
+            throw new BusinessException("队伍名称不能超过50个字");
+        }
+
         PromoTeam team = new PromoTeam();
         team.setTeamCode(generateUniqueTeamCode());
-        team.setTeamName(teamName != null ? teamName.trim() : null);
+        team.setTeamName(trimmedName.isEmpty() ? null : trimmedName);
         team.setHighSchoolId(highSchoolId);
         team.setUniversityId(universityId);
         promoTeamMapper.insert(team);
@@ -1048,7 +1101,7 @@ public class TeamService {
             if (!"APPROVED".equals(captain.getStatus())) {
                 throw new BusinessException("指定的队长志愿者报名尚未通过审核");
             }
-            // 队长不能已在其他队伍（IN 到其他队伍 或 已在自由组队中）
+            // 队长不能已在其他队伍（IN 到其他队伍 或 已在 team_member 中）
             Long otherIn = teamOverrideMapper.selectCount(
                     new LambdaQueryWrapper<TeamOverride>()
                             .eq(TeamOverride::getVolunteerId, captainVolunteerId)
@@ -1062,32 +1115,7 @@ public class TeamService {
                             .eq(TeamMember::getVolunteerId, captainVolunteerId)
             );
             if (otherMember > 0) {
-                throw new BusinessException("该志愿者已在自由组队队伍中，不能担任队长");
-            }
-            // 已是其他自动/手动组队队伍的派生成员（属于其他组合），且未被移出
-            // 注意：自由组队队伍（有 team_member）不产生派生成员，不在此列
-            if (captain.getTargetHighSchoolId() != null) {
-                PromoTeam derivedTeam = promoTeamMapper.selectOne(
-                        new LambdaQueryWrapper<PromoTeam>()
-                                .eq(PromoTeam::getUniversityId, captain.getUniversityId())
-                                .eq(PromoTeam::getHighSchoolId, captain.getTargetHighSchoolId())
-                                .ne(PromoTeam::getId, team.getId())
-                );
-                if (derivedTeam != null && !isFreeTeam(derivedTeam.getId())) {
-                    Long outCnt = teamOverrideMapper.selectCount(
-                            new LambdaQueryWrapper<TeamOverride>()
-                                    .eq(TeamOverride::getPromoTeamId, derivedTeam.getId())
-                                    .eq(TeamOverride::getVolunteerId, captainVolunteerId)
-                                    .eq(TeamOverride::getAction, "OUT")
-                    );
-                    if (outCnt == 0) {
-                        throw new BusinessException("该志愿者已属于其他队伍，不能担任队长");
-                    }
-                }
-            }
-            // 若队长不属于该组合（目标高中不同），自动写 IN 覆盖使其成为成员
-            if (!highSchoolId.equals(captain.getTargetHighSchoolId())) {
-                upsertOverride(team.getId(), captainVolunteerId, "IN");
+                throw new BusinessException("该志愿者已在其他队伍中，不能担任队长");
             }
             team.setCaptainVolunteerId(captainVolunteerId);
             promoTeamMapper.updateById(team);
@@ -1137,35 +1165,14 @@ public class TeamService {
         if (otherIn > 0) {
             throw new BusinessException("该志愿者已被指定到其他队伍");
         }
-        // 已是其他自动/手动组队队伍的派生成员（属于其他组合），且未被移出
-        // 注意：自由组队队伍（有 team_member）不产生派生成员，不在此列
-        if (v.getTargetHighSchoolId() != null) {
-            PromoTeam derivedTeam = promoTeamMapper.selectOne(
-                    new LambdaQueryWrapper<PromoTeam>()
-                            .eq(PromoTeam::getUniversityId, v.getUniversityId())
-                            .eq(PromoTeam::getHighSchoolId, v.getTargetHighSchoolId())
-                            .ne(PromoTeam::getId, teamId)
-            );
-            if (derivedTeam != null && !isFreeTeam(derivedTeam.getId())) {
-                Long outCnt = teamOverrideMapper.selectCount(
-                        new LambdaQueryWrapper<TeamOverride>()
-                                .eq(TeamOverride::getPromoTeamId, derivedTeam.getId())
-                                .eq(TeamOverride::getVolunteerId, volunteerId)
-                                .eq(TeamOverride::getAction, "OUT")
-                );
-                if (outCnt == 0) {
-                    throw new BusinessException("该志愿者已属于其他队伍，请先将其移出");
-                }
-            }
-        }
-        // 自由组队已入队
+        // 已在其他队伍的 team_member 中
         Long otherMember = teamMemberMapper.selectCount(
                 new LambdaQueryWrapper<TeamMember>()
                         .eq(TeamMember::getVolunteerId, volunteerId)
                         .ne(TeamMember::getTeamId, teamId)
         );
         if (otherMember > 0) {
-            throw new BusinessException("该志愿者已在自由组队队伍中");
+            throw new BusinessException("该志愿者已在其他队伍中");
         }
 
         // 同一 (队,人) 的 OUT 与 IN 互斥
@@ -1203,17 +1210,15 @@ public class TeamService {
         );
         upsertOverride(teamId, volunteerId, "OUT");
 
-        // 被移出者若为队长，位置留空，等待老师重新指定
-        // 注意：updateById 对 null 字段默认跳过更新，必须用 UpdateWrapper 显式置空
-        boolean changed = false;
+        // 被移出者若为队长，位置留空并同步清空原队长联系方式，等待老师重新指定
         if (volunteerId.equals(team.getCaptainVolunteerId())) {
-            changed = true;
-        }
-        if (changed) {
             promoTeamMapper.update(null, new LambdaUpdateWrapper<PromoTeam>()
                     .eq(PromoTeam::getId, teamId)
-                    .set(PromoTeam::getCaptainVolunteerId, null));
+                    .set(PromoTeam::getCaptainVolunteerId, null)
+                    .set(PromoTeam::getCaptainContactPhone, null)
+                    .set(PromoTeam::getCaptainContactWechat, null));
         }
+        rejectPendingApplicationsForVolunteer(teamId, volunteerId);
         log.info("老师移出成员: teamId={}, volunteerId={}", teamId, volunteerId);
     }
 
@@ -1238,8 +1243,26 @@ public class TeamService {
             throw new BusinessException("该志愿者不是队伍成员，无法指定为队长");
         }
 
-        team.setCaptainVolunteerId(volunteerId);
-        promoTeamMapper.updateById(team);
+        boolean captainChanged = !volunteerId.equals(team.getCaptainVolunteerId());
+        if (captainChanged) {
+            promoTeamMapper.update(null, new LambdaUpdateWrapper<PromoTeam>()
+                    .eq(PromoTeam::getId, teamId)
+                    .set(PromoTeam::getCaptainVolunteerId, volunteerId)
+                    .set(PromoTeam::getCaptainContactPhone, null)
+                    .set(PromoTeam::getCaptainContactWechat, null));
+        }
+
+        // 先将原队长在 team_member 中的角色降级为 MEMBER，防止出现双队长或原队长退队误覆盖新队长
+        List<TeamMember> oldCaptains = teamMemberMapper.selectList(
+                new LambdaQueryWrapper<TeamMember>()
+                        .eq(TeamMember::getTeamId, teamId)
+                        .eq(TeamMember::getRole, "CAPTAIN")
+                        .ne(TeamMember::getVolunteerId, volunteerId)
+        );
+        for (TeamMember oldCap : oldCaptains) {
+            oldCap.setRole("MEMBER");
+            teamMemberMapper.updateById(oldCap);
+        }
 
         // 同步自由组队 role（若有记录）
         TeamMember tm = teamMemberMapper.selectOne(
@@ -1465,32 +1488,13 @@ public class TeamService {
             if (!universityId.equals(v.getUniversityId())) {
                 throw new BusinessException("成员「" + v.getName() + "」不属于本校，请先移出再修改目标高中");
             }
-            // 派生成员连坐：成员 target 组合存在其他队伍且未 OUT
-            if (v.getTargetHighSchoolId() != null) {
-                PromoTeam derivedTeam = promoTeamMapper.selectOne(
-                        new LambdaQueryWrapper<PromoTeam>()
-                                .eq(PromoTeam::getUniversityId, v.getUniversityId())
-                                .eq(PromoTeam::getHighSchoolId, v.getTargetHighSchoolId())
-                                .ne(PromoTeam::getId, teamId)
-                );
-                if (derivedTeam != null && !isFreeTeam(derivedTeam.getId())) {
-                    Long outCnt = teamOverrideMapper.selectCount(
-                            new LambdaQueryWrapper<TeamOverride>()
-                                    .eq(TeamOverride::getPromoTeamId, derivedTeam.getId())
-                                    .eq(TeamOverride::getVolunteerId, vId)
-                                    .eq(TeamOverride::getAction, "OUT"));
-                    if (outCnt == 0) {
-                        throw new BusinessException("成员「" + v.getName() + "」同时属于「" + derivedTeam.getTeamName() + "」队伍的派生组合，无法修改目标高中");
-                    }
-                }
-            }
         }
 
         // 更新队伍目标高中
         team.setHighSchoolId(newHighSchoolId);
         promoTeamMapper.updateById(team);
 
-        // 同步队伍有效成员的 target_high_school_id（成员跟着队伍走）
+        // 同步队伍有效成员的 target_high_school_id 及多高中关联表（成员跟着队伍走）
         if (!members.isEmpty()) {
             List<Integer> memberIds = members.stream()
                     .map(MemberVO::getVolunteerId).collect(Collectors.toList());
@@ -1498,6 +1502,17 @@ public class TeamService {
                     .in(Volunteer::getId, memberIds)
                     .eq(Volunteer::getUniversityId, universityId)
                     .set(Volunteer::getTargetHighSchoolId, newHighSchoolId));
+            for (Integer memberId : memberIds) {
+                List<Integer> hsIds = volunteerHighSchoolMapper.selectHighSchoolIdsByVolunteerId(memberId);
+                if (hsIds == null || !hsIds.contains(newHighSchoolId)) {
+                    com.demo.miniprogram.entity.VolunteerHighSchool vhs = new com.demo.miniprogram.entity.VolunteerHighSchool();
+                    vhs.setVolunteerId(memberId);
+                    vhs.setHighSchoolId(newHighSchoolId);
+                    try {
+                        volunteerHighSchoolMapper.insert(vhs);
+                    } catch (DuplicateKeyException ignored) {}
+                }
+            }
         }
 
         // 若队长不属于新组合（目标高中不同），自动补 IN 保持成员资格
@@ -1581,70 +1596,35 @@ public class TeamService {
         List<Integer> allVolunteerIds = allApproved.stream()
                 .map(Volunteer::getId).collect(Collectors.toList());
 
-        // 1. 该组合下的所有队伍
-        List<PromoTeam> comboTeams = promoTeamMapper.selectList(
-                new LambdaQueryWrapper<PromoTeam>()
-                        .eq(PromoTeam::getUniversityId, universityId)
-                        .eq(PromoTeam::getHighSchoolId, highSchoolId)
-        );
-        // 自由组队队伍（有 team_member 记录）不产生"派生成员"，仅 team_member 算成员
-        List<PromoTeam> autoTeams = new ArrayList<>();
-        for (PromoTeam t : comboTeams) {
-            if (!isFreeTeam(t.getId())) {
-                autoTeams.add(t);
-            }
-        }
-
-        // 2. 该组合志愿者的所有 override 记录
-        List<TeamOverride> overrides = teamOverrideMapper.selectList(
+        // 1. 有显式 IN 覆盖记录的志愿者
+        List<TeamOverride> inOverrides = teamOverrideMapper.selectList(
                 new LambdaQueryWrapper<TeamOverride>()
                         .in(TeamOverride::getVolunteerId, allVolunteerIds)
+                        .eq(TeamOverride::getAction, "IN")
         );
-        // volunteerId -> 该志愿者被强制移出/加入的队伍ID集合
-        Map<Integer, java.util.Set<Integer>> outTeamIds = new java.util.HashMap<>();
-        Map<Integer, java.util.Set<Integer>> inTeamIds = new java.util.HashMap<>();
-        for (TeamOverride o : overrides) {
-            if ("OUT".equals(o.getAction())) {
-                outTeamIds.computeIfAbsent(o.getVolunteerId(), k -> new java.util.HashSet<>()).add(o.getPromoTeamId());
-            } else if ("IN".equals(o.getAction())) {
-                inTeamIds.computeIfAbsent(o.getVolunteerId(), k -> new java.util.HashSet<>()).add(o.getPromoTeamId());
-            }
-        }
+        java.util.Set<Integer> inTeamIds = inOverrides.stream()
+                .map(TeamOverride::getVolunteerId).collect(Collectors.toSet());
 
-        // 3. team_member 表（自由组队）已入队的人
+        // 2. team_member 表已入队的人（排除已被 OUT 覆盖移出的历史记录）
         List<TeamMember> inTeamMembers = teamMemberMapper.selectList(
                 new LambdaQueryWrapper<TeamMember>()
                         .in(TeamMember::getVolunteerId, allVolunteerIds)
         );
-        java.util.Set<Integer> memberIds = inTeamMembers.stream()
-                .map(TeamMember::getVolunteerId).collect(Collectors.toSet());
+        java.util.Set<Integer> memberIds = new java.util.HashSet<>();
+        for (TeamMember tm : inTeamMembers) {
+            Long outCnt = teamOverrideMapper.selectCount(
+                    new LambdaQueryWrapper<TeamOverride>()
+                            .eq(TeamOverride::getPromoTeamId, tm.getTeamId())
+                            .eq(TeamOverride::getVolunteerId, tm.getVolunteerId())
+                            .eq(TeamOverride::getAction, "OUT"));
+            if (outCnt == 0) {
+                memberIds.add(tm.getVolunteerId());
+            }
+        }
 
-        // 未组队 = 组合下 APPROVED - 有效成员
+        // 未组队 = 组合下 APPROVED - 显式有效成员（team_member / team_override IN）
         return allApproved.stream()
-                .filter(v -> {
-                    // 有 IN 记录 => 已组队（被老师指定到某队）
-                    if (inTeamIds.containsKey(v.getId())) {
-                        return false;
-                    }
-                    // 自由组队已入队 => 已组队
-                    if (memberIds.contains(v.getId())) {
-                        return false;
-                    }
-                    // 组合下存在自动/手动组队队伍 => 派生成员（除非该组合队伍都被 OUT）
-                    if (!autoTeams.isEmpty()) {
-                        java.util.Set<Integer> outs = outTeamIds.get(v.getId());
-                        for (PromoTeam t : autoTeams) {
-                            if (outs == null || !outs.contains(t.getId())) {
-                                // 存在未被移出的自动组队队伍 => 已组队
-                                return false;
-                            }
-                        }
-                        // 组合下所有自动组队队伍都被 OUT => 未组队
-                        return true;
-                    }
-                    // 组合下无自动/手动队伍（仅自由组队队伍或没有队伍）=> 未组队
-                    return true;
-                })
+                .filter(v -> !inTeamIds.contains(v.getId()) && !memberIds.contains(v.getId()))
                 .collect(Collectors.toList());
     }
 
@@ -1668,15 +1648,23 @@ public class TeamService {
                             .eq(Volunteer::getStatus, "APPROVED")
             );
 
-            // 手动提取高中ID去重
+            // 收集未选目标高中的已审核志愿者，避免在老师组队视图中"凭空消失"
+            List<Volunteer> noHsVolunteers = new ArrayList<>();
             java.util.Set<Integer> hsIdSet = new java.util.HashSet<>();
             for (Volunteer v : volunteers) {
                 if (v.getTargetHighSchoolId() != null) {
                     hsIdSet.add(v.getTargetHighSchoolId());
+                } else {
+                    noHsVolunteers.add(v);
+                }
+            }
+            for (TeamVO t : teams) {
+                if (t.getHighSchoolId() != null) {
+                    hsIdSet.add(t.getHighSchoolId());
                 }
             }
 
-            if (hsIdSet.isEmpty()) {
+            if (hsIdSet.isEmpty() && noHsVolunteers.isEmpty()) {
                 return new ArrayList<>();
             }
 
@@ -1700,6 +1688,42 @@ public class TeamService {
                     }
                 } catch (Exception e) {
                     log.error("查询高中组队状态失败: universityId={}, hsId=unknown", universityId, e);
+                }
+            }
+
+            // 追加"未选目标高中"的未组队人员分组，方便老师手动拉入任意队伍
+            if (!noHsVolunteers.isEmpty()) {
+                List<Integer> noHsIds = noHsVolunteers.stream().map(Volunteer::getId).collect(Collectors.toList());
+                java.util.Set<Integer> assigned = new java.util.HashSet<>();
+                teamOverrideMapper.selectList(new LambdaQueryWrapper<TeamOverride>()
+                                .in(TeamOverride::getVolunteerId, noHsIds)
+                                .eq(TeamOverride::getAction, "IN"))
+                        .forEach(o -> assigned.add(o.getVolunteerId()));
+                teamMemberMapper.selectList(new LambdaQueryWrapper<TeamMember>()
+                                .in(TeamMember::getVolunteerId, noHsIds))
+                        .forEach(tm -> assigned.add(tm.getVolunteerId()));
+                List<Map<String, Object>> ungroupedList = new ArrayList<>();
+                for (Volunteer v : noHsVolunteers) {
+                    if (!assigned.contains(v.getId())) {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", v.getId());
+                        m.put("name", v.getName());
+                        m.put("major", v.getMajor());
+                        m.put("grade", v.getGrade());
+                        m.put("phone", v.getPhone());
+                        ungroupedList.add(m);
+                    }
+                }
+                if (!ungroupedList.isEmpty()) {
+                    Map<String, Object> noHsGroup = new LinkedHashMap<>();
+                    noHsGroup.put("highSchoolId", null);
+                    noHsGroup.put("highSchoolName", "未选目标高中");
+                    noHsGroup.put("teams", Collections.emptyList());
+                    noHsGroup.put("teamCount", 0);
+                    noHsGroup.put("groupedCount", 0);
+                    noHsGroup.put("ungrouped", ungroupedList);
+                    noHsGroup.put("ungroupedCount", ungroupedList.size());
+                    result.add(noHsGroup);
                 }
             }
 

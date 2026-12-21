@@ -73,7 +73,8 @@ test('authorized teachers can grant promotion management only within their unive
   const content = read('backend/src/main/java/com/demo/miniprogram/controller/UniversityContentController.java')
   const filter = read('backend/src/main/java/com/demo/miniprogram/config/JwtAuthFilter.java')
   const audit = read('src/pages/admin/audit-list.vue')
-  const profile = read('src/pages/volunteer/profile.vue')
+  const profilePage = read('src/pages/volunteer/profile.vue')
+  const profile = read('src/components/VolunteerCommunityPrototype.vue')
   const api = read('src/api/admin.js')
 
   assert.match(teacher, /@PostMapping\("\/promotion\/managers\/\{volunteerId\}"\)/)
@@ -85,6 +86,7 @@ test('authorized teachers can grant promotion management only within their unive
   assert.doesNotMatch(content, /@RequireRole\("TEACHER"\)/)
   assert.match(filter, /path\.matches\("\/api\/university-content\//)
   assert.match(audit, /canGrantPromotionManager/)
+  assert.match(profilePage, /VolunteerCommunityPrototype/)
   assert.match(profile, /isPromotionManager/)
   assert.match(api, /\/api\/teacher\/promotion\/managers\/\$\{volunteerId\}/)
 })

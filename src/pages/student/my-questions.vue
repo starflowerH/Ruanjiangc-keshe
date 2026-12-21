@@ -18,7 +18,7 @@
         v-for="qa in filteredList"
         :key="qa.id"
         :data="qa"
-        @tap="goDetail(qa.id)"
+        @tap="goDetail(qa)"
       />
 
       <Empty v-if="!filteredList.length" :text="emptyText" icon="❓" />
@@ -43,26 +43,37 @@ const questions = ref([])
 
 const tabs = [
   { key: 'all', label: '全部' },
+  { key: 'forum', label: '公开帖子' },
   { key: 'pending', label: '待回答' },
   { key: 'answered', label: '已回答' }
 ]
 
+function isForumPost(q) {
+  if (!q) return false
+  if (q.targetVolunteerId != null) return false
+  return Number(q.isPublic) === 1 || Boolean(q.title) || Number(q.commentCount || 0) > 0
+}
+
 const filteredList = computed(() => {
   if (activeTab.value === 'all') return questions.value
+  if (activeTab.value === 'forum') {
+    return questions.value.filter(q => isForumPost(q))
+  }
   if (activeTab.value === 'pending') {
-    return questions.value.filter(q => !q.answerContent)
+    return questions.value.filter(q => !isForumPost(q) && !q.answerContent)
   }
   if (activeTab.value === 'answered') {
-    return questions.value.filter(q => !!q.answerContent)
+    return questions.value.filter(q => !isForumPost(q) && !!q.answerContent)
   }
   return questions.value
 })
 
 const emptyText = computed(() => {
   const map = {
-    all: '暂无提问记录',
-    pending: '没有待回答的问题',
-    answered: '没有已回答的问题'
+    all: '暂无提问或发帖记录',
+    forum: '还没有发布公开帖子',
+    pending: '没有待回答的一对一提问',
+    answered: '没有已回答的一对一提问'
   }
   return map[activeTab.value]
 })
@@ -73,7 +84,7 @@ onShow(() => {
 
 async function loadQuestions() {
   try {
-    const res = await qaApi.getMyQuestions()
+    const res = await qaApi.getMyQuestions({ page: 1, size: 50 })
     // 后端返回分页格式 { records: [...] } 或直接返回数组
     questions.value = Array.isArray(res) ? res : (res?.records || [])
   } catch (e) {
@@ -82,7 +93,21 @@ async function loadQuestions() {
   }
 }
 
-function goDetail(id) {
+function goDetail(qa) {
+  const id = typeof qa === 'object' ? qa?.id : qa
+  if (!id) return
+  if (typeof qa === 'object' && isForumPost(qa)) {
+    if (qa.auditStatus === 'PENDING') {
+      uni.showToast({ title: '帖子审核中，通过后即可公开查看讨论', icon: 'none' })
+      return
+    }
+    if (qa.auditStatus === 'REJECTED') {
+      uni.showToast({ title: '该帖子未通过审核', icon: 'none' })
+      return
+    }
+    uni.navigateTo({ url: `/pages/student/forum-detail?id=${id}` })
+    return
+  }
   uni.navigateTo({ url: `/pages/student/qa-detail?id=${id}` })
 }
 </script>

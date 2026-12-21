@@ -64,6 +64,7 @@ public class TeacherController {
     @GetMapping("/volunteers")
     @RequireRole("TEACHER")
     @RequireTeacherPermission({TeacherPermissions.VOLUNTEER_AUDIT,
+            TeacherPermissions.TEAM_MANAGE,
             TeacherPermissions.PROMOTION_MANAGE, TeacherPermissions.FORUM_MODERATION})
     public Result<IPage<VolunteerVO>> listMyVolunteers(
             @RequestAttribute("adminUniversityId") Integer universityId,
@@ -204,10 +205,17 @@ public class TeacherController {
                 new LambdaQueryWrapper<PromoTeam>()
                         .eq(PromoTeam::getUniversityId, universityId)
         );
-        // 统计本校相关问答数（提问者或回答者属于本校志愿者）
+        // 统计本校相关有效问答数（已通过且未下架：本校关联帖子或本校志愿者参与的一对一问答）
         Long qaCount = qaMapper.selectCount(
                 new LambdaQueryWrapper<com.demo.miniprogram.entity.QuestionAnswer>()
+                        .eq(com.demo.miniprogram.entity.QuestionAnswer::getAuditStatus, "APPROVED")
                         .and(w -> w
+                                .eq(com.demo.miniprogram.entity.QuestionAnswer::getIsPublic, 1)
+                                .or()
+                                .isNotNull(com.demo.miniprogram.entity.QuestionAnswer::getTargetVolunteerId))
+                        .and(w -> w
+                                .eq(com.demo.miniprogram.entity.QuestionAnswer::getUniversityId, universityId)
+                                .or()
                                 .inSql(com.demo.miniprogram.entity.QuestionAnswer::getAskerVolunteerId,
                                         "SELECT id FROM volunteer WHERE university_id = " + universityId)
                                 .or()
@@ -284,13 +292,12 @@ public class TeacherController {
     public Result<TeamVO> createTeacherTeam(
             @RequestAttribute("adminUniversityId") Integer universityId,
             @RequestBody Map<String, Object> body) {
-        String teamName = (String) body.get("teamName");
+        String teamName = asString(body.get("teamName"));
         if (teamName == null || teamName.isBlank()) {
             throw new BusinessException("请输入队伍名称");
         }
-        Integer highSchoolId = (Integer) body.get("highSchoolId");
-        Integer captainVolunteerId = body.get("captainVolunteerId") != null
-                ? ((Number) body.get("captainVolunteerId")).intValue() : null;
+        Integer highSchoolId = asInteger(body.get("highSchoolId"));
+        Integer captainVolunteerId = asInteger(body.get("captainVolunteerId"));
         TeamVO team = teamService.createTeacherTeam(universityId, teamName, highSchoolId, captainVolunteerId);
         return Result.ok("队伍创建成功", team);
     }
@@ -308,9 +315,8 @@ public class TeacherController {
             @RequestAttribute("adminUniversityId") Integer universityId,
             @PathVariable Integer id,
             @RequestBody Map<String, Object> body) {
-        Integer volunteerId = body.get("volunteerId") != null
-                ? ((Number) body.get("volunteerId")).intValue() : null;
-        String action = (String) body.get("action");
+        Integer volunteerId = asInteger(body.get("volunteerId"));
+        String action = asString(body.get("action"));
         if (volunteerId == null) {
             throw new BusinessException("请选择志愿者");
         }
@@ -337,8 +343,7 @@ public class TeacherController {
             @RequestAttribute("adminUniversityId") Integer universityId,
             @PathVariable Integer id,
             @RequestBody Map<String, Object> body) {
-        Integer volunteerId = body.get("volunteerId") != null
-                ? ((Number) body.get("volunteerId")).intValue() : null;
+        Integer volunteerId = asInteger(body.get("volunteerId"));
         teamService.assignCaptain(universityId, id, volunteerId);
         return Result.ok("队长已指定");
     }
@@ -385,23 +390,37 @@ public class TeacherController {
             @RequestAttribute("adminUniversityId") Integer universityId,
             @PathVariable Integer id,
             @RequestBody Map<String, Object> body) {
-        Integer highSchoolId = body.get("highSchoolId") != null
-                ? ((Number) body.get("highSchoolId")).intValue() : null;
+        Integer highSchoolId = asInteger(body.get("highSchoolId"));
         teamService.updateTeamHighSchool(universityId, id, highSchoolId);
         return Result.ok("目标高中已修改");
     }
 
     /**
-     * 查看本校相关的待审核问答
-     * 通过目标志愿者所属大学过滤，保证老师只能看到本校学生的问题（数据隔离）
+     * 查看本校相关的待审核论坛帖子
      */
     @GetMapping("/qa/pending")
     @RequireRole("TEACHER")
-    @RequireTeacherPermission(TeacherPermissions.VOLUNTEER_AUDIT)
-    public Result<IPage<QAVO>> getMyPendingQA(
-            @RequestAttribute("adminUniversityId") Integer universityId,
+    @RequireTeacherPermission(TeacherPermissions.FORUM_MODERATION)
+    public Result<IPage<com.demo.miniprogram.entity.QuestionAnswer>> getMyPendingQA(
+            @RequestAttribute("requesterId") Integer teacherId,
             @Valid PageQueryDTO queryDTO) {
-        return Result.ok(qaService.listQuestions(queryDTO, null, null, "PENDING", null, null, universityId));
+        return Result.ok(forumModerationService.pendingPosts(
+                queryDTO.getPage(), queryDTO.getSize(), teacherId, "admin", "TEACHER"));
+    }
+
+    private static String asString(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static Integer asInteger(Object value) {
+        if (value == null) return null;
+        if (value instanceof Number n) return n.intValue();
+        try {
+            String s = String.valueOf(value).trim();
+            return s.isEmpty() || "null".equals(s) || "undefined".equals(s) ? null : Integer.valueOf(s);
+        } catch (NumberFormatException e) {
+            throw new BusinessException("参数格式不正确");
+        }
     }
     /* ==================== 志愿者高中分配管理 ==================== */
 

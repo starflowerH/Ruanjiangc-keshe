@@ -11,14 +11,20 @@ test('formatIdentityName appends -高中生 for students and -大学生 otherwis
 })
 
 test('forum post author names use identity label', () => {
-  const forum = read('src/pages/student/qa-forum.vue')
+  const forumPage = read('src/pages/student/qa-forum.vue')
+  assert.match(forumPage, /StudentForumPrototype/)
+  const forum = read('src/components/StudentForumPrototype.vue')
   assert.match(forum, /formatIdentityName\(item\.askerName/)
-  const center = read('src/pages/volunteer/qa-center.vue')
-  assert.match(center, /formatIdentityName\(post\.askerName, post\.authorType\)/)
+  const centerPage = read('src/pages/volunteer/qa-center.vue')
+  assert.match(centerPage, /VolunteerCommunityPrototype/)
+  const center = read('src/components/VolunteerCommunityPrototype.vue')
+  assert.match(center, /formatIdentityName\(item\.askerName, item\.authorType\)/)
 })
 
 test('volunteer qa-center supports authorType filter', () => {
-  const source = read('src/pages/volunteer/qa-center.vue')
+  const centerPage = read('src/pages/volunteer/qa-center.vue')
+  assert.match(centerPage, /VolunteerCommunityPrototype/)
+  const source = read('src/components/VolunteerCommunityPrototype.vue')
   assert.match(source, /authorTypes/)
   assert.match(source, /activeAuthorType/)
   assert.match(source, /if \(authorType !== 'all'\) params\.authorType = authorType/)

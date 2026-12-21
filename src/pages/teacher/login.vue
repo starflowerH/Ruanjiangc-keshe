@@ -1,7 +1,7 @@
 <template>
   <view class="teacher-login">
     <!-- 返回身份选择页入口（本页常由 reLaunch 进入、页面栈无上一页，必须有显式返回入口） -->
-    <view class="teacher-login__back" @tap="goHome">
+    <view class="teacher-login__back" :style="{ top: (statusBarHeight + 8) + 'px' }" @tap="goHome">
       <text class="teacher-login__back-icon">‹</text>
       <text class="teacher-login__back-text">返回身份选择</text>
     </view>
@@ -57,7 +57,7 @@
 
         <view class="teacher-login__field">
           <text class="teacher-login__label">所属大学</text>
-          <picker :range="universityOptions" range-key="name" :value="uniIndex" @change="onUniChange">
+          <picker :range="universityOptions" range-key="name" :value="uniIndex >= 0 ? uniIndex : 0" @change="onUniChange">
             <view class="teacher-login__picker">
               <text :class="regForm.universityId ? 'teacher-login__picker-text' : 'teacher-login__picker-placeholder'">
                 {{ regForm.universityId ? selectedUniName : '请选择所属大学' }}
@@ -73,7 +73,7 @@
           :loading="loading"
           hover-class="teacher-login__btn--hover"
         >
-          <text class="teacher-login__btn-text">注册并登录</text>
+          <text class="teacher-login__btn-text">提交注册申请</text>
         </button>
 
         <view class="teacher-login__switch" @tap="showRegister = false">
@@ -87,12 +87,17 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/store/modules/user'
+import { useAppStore } from '@/store/modules/app'
 import { wxLogin } from '@/utils/auth'
+import { safeReLaunch } from '@/utils/nav'
 import * as authApi from '@/api/auth'
 import * as universityApi from '@/api/university'
 
 const userStore = useUserStore()
+const appStore = useAppStore()
+const { statusBarHeight } = storeToRefs(appStore)
 
 const loading = ref(false)
 const showRegister = ref(false)
@@ -136,22 +141,36 @@ function onUniChange(e) {
 }
 
 async function handleLogin() {
+  if (loading.value) return
   loading.value = true
   try {
     const code = await wxLogin()
     const result = await authApi.teacherLogin(code)
+    if (!result?.token) {
+      throw new Error('账号待审核或未启用，请联系管理员')
+    }
     saveAndRedirect(result)
   } catch (e) {
     console.error('登录失败:', e)
-    uni.showToast({ title: '登录失败，请确认已注册或返回首页注册', icon: 'none' })
+    uni.showModal({
+      title: '登录提示',
+      content: e.message || '登录失败，请确认已注册并通过管理员审核',
+      showCancel: false,
+      confirmText: '知道了'
+    })
   } finally {
     loading.value = false
   }
 }
 
 async function handleRegister() {
+  if (loading.value) return
   if (!regForm.name.trim()) {
     uni.showToast({ title: '请输入姓名', icon: 'none' }); return
+  }
+  const phone = regForm.phone.trim()
+  if (phone && !/^1\d{10}$/.test(phone)) {
+    uni.showToast({ title: '请输入正确的11位手机号', icon: 'none' }); return
   }
   if (!regForm.universityId) {
     uni.showToast({ title: '请选择所属大学', icon: 'none' }); return
@@ -177,7 +196,7 @@ async function handleRegister() {
         showCancel: false,
         confirmText: '好的',
         success: () => {
-          uni.reLaunch({ url: '/pages/index/index' })
+          safeReLaunch('/pages/index/index')
         }
       })
     }
@@ -194,6 +213,7 @@ function saveAndRedirect(result) {
     token: result.token,
     userInfo: {
       id: result.relatedId,
+      relatedId: result.relatedId,
       openid: result.openid,
       nickname: result.nickname || result.name || '老师',
       name: result.name || result.nickname || '老师',
@@ -208,7 +228,7 @@ function saveAndRedirect(result) {
 
   uni.showToast({ title: '登录成功', icon: 'success' })
   setTimeout(() => {
-    uni.reLaunch({ url: '/pages/teacher/home' })
+    safeReLaunch('/pages/teacher/home')
   }, 500)
 }
 </script>

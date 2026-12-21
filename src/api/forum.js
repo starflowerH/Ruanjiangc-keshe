@@ -1,5 +1,9 @@
 import { request } from './index'
 
+export function getForumAuditConfig() {
+  return request({ url: '/api/forum/audit-config', method: 'GET', silent: true })
+}
+
 export function reportPost(data) {
   // data: { postId, targetType: 'post'|'comment', commentId?, reason, detail }
   return request({ url: '/api/forum/reports', method: 'POST', data })

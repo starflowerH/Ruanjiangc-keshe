@@ -36,6 +36,50 @@ public class ForumModerationService {
     private final AdminUserMapper adminUserMapper;
     private final TeacherPermissionService teacherPermissionService;
     private final NotificationService notificationService;
+    private final SystemConfigMapper systemConfigMapper;
+
+    public static final String FORUM_POST_AUDIT_KEY = "forum_post_audit_enabled";
+
+    /**
+     * 当前是否开启论坛发帖审核（默认 true=发帖需审核，false=免审核直接公开展示）
+     */
+    public boolean isForumPostAuditEnabled() {
+        SystemConfig config = systemConfigMapper.selectById(FORUM_POST_AUDIT_KEY);
+        if (config == null || config.getConfigValue() == null || config.getConfigValue().isBlank()) {
+            return true;
+        }
+        String value = config.getConfigValue().trim();
+        return !("false".equalsIgnoreCase(value) || "0".equals(value));
+    }
+
+    /**
+     * 更新论坛发帖审核开关（持久化至 system_config）
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public boolean setForumPostAuditEnabled(boolean enabled, Integer adminId) {
+        String value = enabled ? "true" : "false";
+        LocalDateTime now = LocalDateTime.now();
+        SystemConfig existing = systemConfigMapper.selectById(FORUM_POST_AUDIT_KEY);
+        if (existing == null) {
+            SystemConfig config = new SystemConfig();
+            config.setConfigKey(FORUM_POST_AUDIT_KEY);
+            config.setConfigValue(value);
+            config.setDescription("是否开启论坛发帖审核（true=需审核，false=免审核直接发布）");
+            config.setUpdatedBy(adminId);
+            config.setUpdatedAt(now);
+            try {
+                systemConfigMapper.insert(config);
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                systemConfigMapper.updateById(config);
+            }
+        } else {
+            existing.setConfigValue(value);
+            existing.setUpdatedBy(adminId);
+            existing.setUpdatedAt(now);
+            systemConfigMapper.updateById(existing);
+        }
+        return enabled;
+    }
 
     public void validateContent(String... values) {
         List<ForumSensitiveWord> words = sensitiveWordMapper.selectList(
@@ -95,6 +139,7 @@ public class ForumModerationService {
         }
         return grantMapper.selectOne(new LambdaQueryWrapper<ForumModeratorGrant>()
                 .eq(ForumModeratorGrant::getVolunteerId, volunteerId)
+                .eq(ForumModeratorGrant::getUniversityId, volunteer.getUniversityId())
                 .eq(ForumModeratorGrant::getActive, 1).last("LIMIT 1"));
     }
 
@@ -149,7 +194,7 @@ public class ForumModerationService {
     @Transactional(rollbackFor = Exception.class)
     public void reviewPost(Integer postId, String action, Integer reviewerId, String userType, String role) {
         if (!"APPROVED".equals(action) && !"REJECTED".equals(action)) throw new BusinessException("审核动作无效");
-        requireScopedPost(postId, reviewerId, userType, role, true);
+        requireScopedPost(postId, reviewerId, userType, role);
         // 状态机条件更新：仅 PENDING 可被审核（防止重复审核/并发双审覆盖审核人与结果）
         int affected = qaMapper.update(null, new LambdaUpdateWrapper<QuestionAnswer>()
                 .eq(QuestionAnswer::getId, postId)
@@ -177,7 +222,7 @@ public class ForumModerationService {
 
     @Transactional(rollbackFor = Exception.class)
     public void setFeatured(Integer postId, boolean featured, Integer reviewerId, String userType, String role) {
-        QuestionAnswer post = requireScopedPost(postId, reviewerId, userType, role, true);
+        QuestionAnswer post = requireScopedPost(postId, reviewerId, userType, role);
         if (!"APPROVED".equals(post.getAuditStatus()) || !Integer.valueOf(1).equals(post.getIsPublic())) {
             throw new BusinessException("只能设置已审核公开的帖子");
         }
@@ -248,29 +293,36 @@ public class ForumModerationService {
     public void reviewReport(Integer reportId, boolean founded, String note, Integer reviewerId, String userType, String role) {
         ForumReport report = reportMapper.selectById(reportId);
         if (report == null || !"PENDING".equals(report.getStatus())) throw new BusinessException("举报不存在或已处理");
-        QuestionAnswer post = requireScopedPost(report.getPostId(), reviewerId, userType, role, true);
+        QuestionAnswer post = requireScopedPost(report.getPostId(), reviewerId, userType, role);
 
         boolean commentReport = "comment".equals(report.getTargetType());
         Integer penaltyId = report.getPenaltyId();
+        boolean createdNewPenalty = false;
         Integer targetUserId = null;
         String targetUserType = null;
         if (founded) {
             if (commentReport) {
-                // 评论举报成立：仅隐藏该评论并处罚评论作者，帖子本身不受影响
+                // 评论举报成立：仅隐藏该评论并处罚评论作者，帖子本身不受影响；
+                // 若评论已被同目标前一条成立举报隐藏，仍允许进入 priorFounded 去重关联同一处罚，避免第二条举报卡死
                 ForumComment comment = commentMapper.selectById(report.getCommentId());
-                if (comment == null || !"VISIBLE".equals(comment.getStatus())) {
+                if (comment == null) {
                     throw new BusinessException("评论不存在或已处理");
                 }
-                comment.setStatus("HIDDEN");
-                commentMapper.updateById(comment);
+                if ("VISIBLE".equals(comment.getStatus())) {
+                    comment.setStatus("HIDDEN");
+                    commentMapper.updateById(comment);
+                }
                 targetUserId = comment.getUserId();
                 targetUserType = comment.getUserType();
+                // 历史 wechat 评论归一化为真实身份类型，防止禁言/通知落空
+                targetUserType = normalizeCommentUserType(targetUserId, targetUserType);
             } else {
                 post.setIsPublic(0); post.setIsFeatured(0); qaMapper.updateById(post);
                 targetUserId = post.getAskerVolunteerId() != null ? post.getAskerVolunteerId() : post.getAskerStudentId();
                 targetUserType = post.getAskerVolunteerId() != null ? "volunteer" : "student";
             }
-            // 同一举报目标一次处罚：后续成立的举报关联同一处罚记录（保证每条成立举报都可追溯/申诉）
+            // 同一举报目标一次处罚：后续成立的举报关联同一有效处罚记录（保证每条成立举报都可追溯/申诉）；
+            // 若前次处罚已被申诉撤销（REVOKED），二次违规成立必须重新生成有效处罚，不能复用已撤销记录。
             // FOR UPDATE 当前读：并发处理同帖另一条举报时，能看到对方刚提交的 FOUNDED 记录，
             // 避免 RR 快照读下"看不到新记录"导致同一帖子/评论生成两条处罚
             ForumReport priorFounded = reportMapper.selectOne(new LambdaQueryWrapper<ForumReport>()
@@ -279,11 +331,17 @@ public class ForumModerationService {
                     .eq(ForumReport::getCommentId, report.getCommentId())
                     .eq(ForumReport::getStatus, "FOUNDED")
                     .isNotNull(ForumReport::getPenaltyId)
-                    .orderByAsc(ForumReport::getReviewedAt).last("LIMIT 1 FOR UPDATE"));
+                    .orderByDesc(ForumReport::getReviewedAt).last("LIMIT 1 FOR UPDATE"));
             if (priorFounded != null) {
-                penaltyId = priorFounded.getPenaltyId();
-            } else {
+                ForumPenalty priorPenalty = priorFounded.getPenaltyId() != null
+                        ? penaltyMapper.selectById(priorFounded.getPenaltyId()) : null;
+                if (priorPenalty != null && !"REVOKED".equals(priorPenalty.getStatus())) {
+                    penaltyId = priorFounded.getPenaltyId();
+                }
+            }
+            if (penaltyId == null && ("volunteer".equals(targetUserType) || "student".equals(targetUserType))) {
                 penaltyId = createPenalty(targetUserId, targetUserType, reportId).getId();
+                createdNewPenalty = true;
             }
         }
 
@@ -301,14 +359,14 @@ public class ForumModerationService {
             throw new BusinessException(ResultCode.AUDIT_STATUS_ERROR, "举报已被处理或状态已变化，请刷新后重试");
         }
 
-        if (founded) {
+        if (founded && createdNewPenalty && targetUserId != null
+                && ("volunteer".equals(targetUserType) || "student".equals(targetUserType))) {
             ForumPenalty penalty = penaltyId != null ? penaltyMapper.selectById(penaltyId) : null;
             String title = post.getTitle() != null ? post.getTitle() : "论坛帖子";
             String until = penalty != null && penalty.getMutedUntil() != null
                     ? penalty.getMutedUntil().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) : "";
             if (commentReport) {
-                ForumComment comment = commentMapper.selectById(report.getCommentId());
-                notificationService.createSystemNotification(comment.getUserId(), comment.getUserType(), "评论违规隐藏",
+                notificationService.createSystemNotification(targetUserId, targetUserType, "评论违规隐藏",
                         "你的评论被举报违规已隐藏" + (until.isEmpty() ? "" : "，账号禁言至 " + until),
                         post.getId(), "post", title);
             } else {
@@ -388,7 +446,7 @@ public class ForumModerationService {
         ForumPenalty penalty = penaltyMapper.selectById(appeal.getPenaltyId());
         ForumReport report = penalty != null ? reportMapper.selectById(penalty.getReportId()) : null;
         if (penalty == null || report == null) throw new BusinessException("处罚记录不完整");
-        requireScopedPost(report.getPostId(), reviewerId, userType, role, false);
+        requireScopedPost(report.getPostId(), reviewerId, userType, role);
         // 利益冲突校验：按真实微信主体（openid）判断，防止同一主体学生/志愿者双身份绕过
         if (report.getReviewerId() != null && !"SUPER_ADMIN".equals(role) && isSameSubject(report.getReviewerId(), report.getReviewerType(), reviewerId, userType)) {
             throw new BusinessException(ResultCode.FORBIDDEN, "原举报处理人不能复核申诉");
@@ -433,21 +491,43 @@ public class ForumModerationService {
                 appeal.getId(), "appeal", "论坛处罚申诉");
     }
 
-    /** 判断两个处理人是否为同一微信主体（openid 相同即视为同一人，防止双身份绕过） */
+    /** 判断两个处理人是否为同一微信主体（跨角色/双身份统一解析 openid 比较，防止老师+志愿者双身份绕过） */
     private boolean isSameSubject(Integer idA, String typeA, Integer idB, String typeB) {
-        if (idA == null || idB == null) return false;
-        if (typeA == null || !typeA.equals(typeB)) return false;
-        if ("volunteer".equals(typeA)) {
-            Volunteer a = volunteerMapper.selectById(idA);
-            Volunteer b = volunteerMapper.selectById(idB);
-            return a != null && b != null && a.getOpenid() != null && a.getOpenid().equals(b.getOpenid());
+        if (idA == null || idB == null || typeA == null || typeB == null) return false;
+        if (typeA.equals(typeB) && idA.equals(idB)) return true;
+        String openidA = resolveSubjectOpenid(idA, typeA);
+        String openidB = resolveSubjectOpenid(idB, typeB);
+        return openidA != null && openidA.equals(openidB);
+    }
+
+    private String resolveSubjectOpenid(Integer id, String type) {
+        if (id == null || type == null) return null;
+        if ("volunteer".equals(type)) {
+            Volunteer v = volunteerMapper.selectById(id);
+            return v != null ? v.getOpenid() : null;
         }
-        if ("student".equals(typeA)) {
-            HighSchoolStudent a = studentMapper.selectById(idA);
-            HighSchoolStudent b = studentMapper.selectById(idB);
-            return a != null && b != null && a.getOpenid() != null && a.getOpenid().equals(b.getOpenid());
+        if ("student".equals(type)) {
+            HighSchoolStudent s = studentMapper.selectById(id);
+            return s != null ? s.getOpenid() : null;
         }
-        return idA.equals(idB);
+        if ("admin".equals(type)) {
+            AdminUser admin = adminUserMapper.selectById(id);
+            if (admin != null && admin.getUsername() != null && admin.getUsername().startsWith("teacher_")) {
+                return admin.getUsername().substring("teacher_".length());
+            }
+        }
+        return null;
+    }
+
+    private String normalizeCommentUserType(Integer userId, String userType) {
+        if ("volunteer".equals(userType) || "student".equals(userType)) {
+            return userType;
+        }
+        if ("wechat".equals(userType) && userId != null) {
+            if (volunteerMapper.selectById(userId) != null) return "volunteer";
+            if (studentMapper.selectById(userId) != null) return "student";
+        }
+        return userType;
     }
 
     private Integer reviewerUniversity(Integer reviewerId, String userType, String role) {
@@ -466,34 +546,14 @@ public class ForumModerationService {
         return grant.getUniversityId();
     }
 
-    private QuestionAnswer requireScopedPost(Integer postId, Integer reviewerId, String userType, String role, boolean blockSelf) {
+    private QuestionAnswer requireScopedPost(Integer postId, Integer reviewerId, String userType, String role) {
         QuestionAnswer post = qaMapper.selectById(postId);
         if (post == null || post.getTargetVolunteerId() != null) throw new BusinessException("论坛帖子不存在");
         Integer universityId = reviewerUniversity(reviewerId, userType, role);
         if (universityId != null && !universityId.equals(post.getUniversityId())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "只能处理本校帖子");
         }
-        // 自审拦截按真实微信主体（openid）判断：同一主体同时拥有 student/volunteer 双身份时
-        // 不能通过切换身份绕过"不能审核自己的帖子"
-        if (blockSelf && "volunteer".equals(userType) && reviewerId != null) {
-            Volunteer reviewer = volunteerMapper.selectById(reviewerId);
-            String reviewerOpenid = reviewer != null ? reviewer.getOpenid() : null;
-            if (reviewerOpenid != null && sameOpenidAsAuthor(post, reviewerOpenid)) {
-                throw new BusinessException(ResultCode.FORBIDDEN, "不能审核或设置自己的帖子");
-            }
-        }
+        // 已放开本人审核限制：只要审核人具备对应学校的审核权限（超管 / 有权限老师 / 本校授权审核员），即可审核或设置自己发布的帖子
         return post;
-    }
-
-    private boolean sameOpenidAsAuthor(QuestionAnswer post, String reviewerOpenid) {
-        if (post.getAskerVolunteerId() != null) {
-            Volunteer author = volunteerMapper.selectById(post.getAskerVolunteerId());
-            return author != null && reviewerOpenid.equals(author.getOpenid());
-        }
-        if (post.getAskerStudentId() != null) {
-            HighSchoolStudent author = studentMapper.selectById(post.getAskerStudentId());
-            return author != null && reviewerOpenid.equals(author.getOpenid());
-        }
-        return false;
     }
 }

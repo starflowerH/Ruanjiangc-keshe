@@ -41,7 +41,10 @@ const { statusBarHeight, navBarHeight } = storeToRefs(appStore)
 function handleBack() {
   const pages = getCurrentPages()
   if (pages.length > 1) {
-    uni.navigateBack({ delta: 1 })
+    uni.navigateBack({
+      delta: 1,
+      fail: () => goRoleHome()
+    })
   } else {
     // 页面栈只有一页时 navigateBack 必然失败，兜底回身份首页（已登录）或身份选择页（未登录）
     goRoleHome()

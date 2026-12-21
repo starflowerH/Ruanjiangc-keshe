@@ -5,8 +5,7 @@
  * 所以这里只 POST 到自己的后端 /api/report/error（hynu.site 已在白名单内）。
  */
 
-// 注意：不要从 @/api/index 导入 BASE_URL，避免与 api/index.js 循环依赖
-const BASE_URL = 'https://hynu.site'
+import { BASE_URL } from '@/config/env'
 
 // 上报节流：同类型错误 10 秒内只报一次，防止错误风暴刷爆 Sentry 配额
 let lastReportAt = 0
@@ -104,12 +103,16 @@ export function initGlobalErrorReport() {
   if (systemInfo?.platform === 'devtools') return
 
   wx.onError((res) => {
-    reportError({ message: '小程序全局错误', stack: res, type: 'wx.onError' })
+    const detail = typeof res === 'string' ? res : serializeField(res, 500)
+    const summary = (detail || '小程序全局错误').split('\n')[0].slice(0, 120)
+    reportError({ message: summary, stack: detail, type: 'wx.onError' })
   })
   wx.onUnhandledRejection((res) => {
+    const reasonDetail = res && res.reason !== undefined ? serializeField(res.reason, 2000) : 'UnhandledRejection'
+    const reasonSummary = (reasonDetail || 'UnhandledRejection').slice(0, 200)
     reportError({
-      message: res && res.reason ? String(res.reason).slice(0, 200) : 'UnhandledRejection',
-      stack: res && res.reason ? String(res.reason) : undefined,
+      message: reasonSummary,
+      stack: reasonDetail,
       type: 'onUnhandledRejection',
     })
   })

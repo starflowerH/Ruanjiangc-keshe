@@ -129,11 +129,12 @@ const form = reactive({
   isCaptain: false
 })
 
+const submitting = ref(false)
+
 onLoad(async () => {
-  form.name = userStore.userInfo?.nickname || userStore.userInfo?.name || ''
+  form.name = userStore.userInfo?.name || ''
   await guardExistingApply()
   if (!redirectedToHome.value) {
-    await loadOptions()
     pageReady.value = true
   }
 })
@@ -148,19 +149,25 @@ async function guardExistingApply() {
     }
 
     redirectedToHome.value = true
-    userStore.updateUserInfo({
-      relatedId: latestApply.id,
-      userType: 'volunteer',
-      status: latestApply.status,
-      name: latestApply.name,
-      nickname: latestApply.name,
-      phone: latestApply.phone,
-      wechatId: latestApply.wechatId,
-      grade: latestApply.grade,
-      major: latestApply.major,
-      universityName: latestApply.universityName,
-      targetHighSchoolName: latestApply.highSchoolName
-    })
+    // 优先通过后端 switchIdentity 刷新携带最新 relatedId/universityId/isCaptain 的 JWT，避免旧 Token 导致写操作 403
+    try {
+      const identity = await authApi.switchIdentity('volunteer')
+      userStore.setWechatIdentity(identity, 'volunteer')
+    } catch (syncErr) {
+      userStore.updateUserInfo({
+        relatedId: latestApply.id,
+        userType: 'volunteer',
+        status: latestApply.status,
+        name: latestApply.name,
+        nickname: latestApply.name,
+        phone: latestApply.phone,
+        wechatId: latestApply.wechatId,
+        grade: latestApply.grade,
+        major: latestApply.major,
+        universityName: latestApply.universityName,
+        targetHighSchoolName: latestApply.highSchoolName
+      })
+    }
 
     uniApi.showModal({
       title: latestApply.status === 'APPROVED' ? '报名已通过' : '报名审核中',
@@ -169,7 +176,7 @@ async function guardExistingApply() {
         : '你的志愿者报名正在审核中，无需重复提交。',
       showCancel: false,
       confirmText: '返回首页',
-      success: () => uniApi.reLaunch({ url: '/pages/volunteer/home' })
+      success: () => uniApi.reLaunch({ url: '/pages/volunteer/home', fail: () => {} })
     })
   } catch (e) {
     // A failed status check should not trap a user on a loading screen.
@@ -215,6 +222,7 @@ function onCaptainChange(e) {
 }
 
 async function handleSubmit() {
+  if (submitting.value) return
   // 表单验证
   if (!form.universityId) {
     uniApi.showToast({ title: '请选择所属大学', icon: 'none' })
@@ -250,10 +258,12 @@ async function handleSubmit() {
     uniApi.showToast({ title: '请选择年级', icon: 'none' })
     return
   }
-  if (!form.major) {
+  const major = form.major.trim()
+  if (!major) {
     uniApi.showToast({ title: '请输入专业', icon: 'none' })
     return
   }
+  submitting.value = true
   uniApi.showLoading({ title: '提交中...' })
 
   try {
@@ -265,7 +275,7 @@ async function handleSubmit() {
       phone: phone,
       email: email,
       grade: form.grade,
-      major: form.major,
+      major,
       targetHighSchoolId: form.targetHighSchoolId,
       isCaptainApplicant: form.isCaptain ? 1 : 0
     })
@@ -279,7 +289,7 @@ async function handleSubmit() {
       uniApi.hideLoading()
       uniApi.showToast({ title: '报名已提交，请重新登录', icon: 'none' })
       setTimeout(() => {
-        uniApi.reLaunch({ url: '/pages/common/login?role=volunteer' })
+        uniApi.reLaunch({ url: '/pages/common/login?role=volunteer', fail: () => {} })
       }, 1500)
       return
     }
@@ -288,10 +298,11 @@ async function handleSubmit() {
     uniApi.showToast({ title: '报名成功', icon: 'success' })
 
     setTimeout(() => {
-      uniApi.reLaunch({ url: '/pages/volunteer/home' })
+      uniApi.reLaunch({ url: '/pages/volunteer/home', fail: () => {} })
     }, 1500)
   } catch (e) {
     uniApi.hideLoading()
+    submitting.value = false
     console.error('报名失败:', e)
     // 异常机制：失败弹窗展示具体原因，不吞错误
     uniApi.showModal({
@@ -363,13 +374,15 @@ async function handleSubmit() {
   }
 
   &__input {
+    box-sizing: border-box;
     width: 100%;
-    height: 80rpx;
-    border: 2rpx solid #e8e8e8;
+    height: 82rpx;
+    border: 2rpx solid #d4e1ed;
     border-radius: 12rpx;
     padding: 0 24rpx;
     font-size: 28rpx;
-    background: #fafafa;
+    color: #1f2937;
+    background: #f8fbfe;
   }
 
   &__input--spaced {
@@ -377,14 +390,15 @@ async function handleSubmit() {
   }
 
   &__picker {
-    height: 80rpx;
-    border: 2rpx solid #e8e8e8;
+    box-sizing: border-box;
+    height: 82rpx;
+    border: 2rpx solid #d4e1ed;
     border-radius: 12rpx;
     padding: 0 24rpx;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: #fafafa;
+    background: #f8fbfe;
   }
 
   &__picker-text {

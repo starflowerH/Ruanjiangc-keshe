@@ -5,8 +5,10 @@ import { readFileSync } from 'node:fs'
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 test('student forum sends identity, university, category and sort filters', () => {
-  const source = read('src/pages/student/qa-forum.vue')
-  assert.match(source, /getForumPosts\([\s\S]*authorType:[\s\S]*universityId:[\s\S]*category:[\s\S]*sort:/)
+  const page = read('src/pages/student/qa-forum.vue')
+  assert.match(page, /StudentForumPrototype/)
+  const source = read('src/components/StudentForumPrototype.vue')
+  assert.match(source, /authorType:[\s\S]*universityId:[\s\S]*category:[\s\S]*sort:[\s\S]*getForumPosts\(params\)/)
 })
 
 test('forum posts require moderation after sensitive word and mute checks', () => {
@@ -23,10 +25,10 @@ test('mute escalation starts at one hour and caps at thirty days', () => {
   assert.match(source, /default -> Duration\.ofDays\(30\)/)
 })
 
-test('moderator scope and self-review restrictions are enforced server-side', () => {
+test('moderator scope and appeal conflict restrictions are enforced server-side while allowing authorized self-review', () => {
   const source = read('backend/src/main/java/com/demo/miniprogram/service/ForumModerationService.java')
   assert.match(source, /只能处理本校帖子/)
-  assert.match(source, /不能审核或设置自己的帖子/)
+  assert.doesNotMatch(source, /不能审核或设置自己的帖子/)
   assert.match(source, /原举报处理人不能复核申诉/)
 })
 

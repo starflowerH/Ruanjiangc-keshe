@@ -14,6 +14,23 @@ export function safeReLaunch(url, retry = 1) {
   })
 }
 
+// 安全返回上一页：页面栈仅剩 1 层或返回失败时兜底跳转到指定页，避免产生未捕获 Promise 拒绝
+export function safeNavigateBack(fallbackUrl = '/pages/index/index', delta = 1) {
+  const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+  if (pages.length > delta) {
+    uni.navigateBack({
+      delta,
+      fail: () => {
+        if (fallbackUrl) safeReLaunch(fallbackUrl)
+      }
+    })
+    return
+  }
+  if (fallbackUrl) {
+    safeReLaunch(fallbackUrl)
+  }
+}
+
 // 已登录时按角色直达对应身份首页，未登录时回身份选择页
 export function goRoleHome() {
   const userStore = useUserStore()
@@ -39,5 +56,10 @@ export function goRoleHome() {
     return
   }
   // 大学生
-  safeReLaunch('/pages/volunteer/home')
+  if (role === 'volunteer') {
+    safeReLaunch('/pages/volunteer/home')
+    return
+  }
+  // 角色缺失/异常时安全回退到身份选择页，避免误进志愿者首页
+  safeReLaunch('/pages/index/index')
 }

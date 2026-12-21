@@ -183,7 +183,8 @@ public class QAController {
      */
     @GetMapping("/hot")
     public Result<List<QAVO>> hotQuestions(@RequestParam(defaultValue = "10") int limit) {
-        return Result.ok(qaService.listHotQuestions(limit));
+        int safeLimit = Math.max(1, Math.min(limit, 50));
+        return Result.ok(qaService.listHotQuestions(safeLimit));
     }
 
     /**
@@ -193,7 +194,7 @@ public class QAController {
      *   GET /api/qa/forum?page=1&size=20
      */
     @GetMapping("/forum")
-    public Result<IPage<QAVO>> forumPosts(PageQueryDTO queryDTO,
+    public Result<IPage<QAVO>> forumPosts(@Valid PageQueryDTO queryDTO,
                                           @RequestParam(required = false) String category,
                                           @RequestParam(required = false) String authorType,
                                           @RequestParam(required = false) Integer universityId,

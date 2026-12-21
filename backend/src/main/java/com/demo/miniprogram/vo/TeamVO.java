@@ -52,8 +52,6 @@ public class TeamVO {
     /** 是否已配置队长对外通讯方式 */
     private Boolean captainContactConfigured;
 
-    /** 副队长姓名 */
-    private String viceCaptainName;
     /** 队伍人数 */
     private Integer memberCount;
 

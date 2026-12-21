@@ -56,7 +56,10 @@ public class UploadController {
         }
         // 魔数校验：仅凭扩展名可被伪装文件绕过（如把可执行文件改名为 .jpg 上传）
         byte[] head = new byte[12];
-        int read = file.getInputStream().read(head);
+        int read;
+        try (java.io.InputStream headIn = file.getInputStream()) {
+            read = headIn.read(head);
+        }
         if (read < 12 || !isValidImageMagic(head)) {
             throw new BusinessException("文件内容不是有效的图片");
         }
@@ -66,7 +69,9 @@ public class UploadController {
 
         // 文件名用 UUID 生成，杜绝路径穿越/覆盖攻击
         String fileName = UUID.randomUUID().toString().replace("-", "") + "." + ext;
-        Files.copy(file.getInputStream(), uploadDir.resolve(fileName));
+        try (java.io.InputStream copyIn = file.getInputStream()) {
+            Files.copy(copyIn, uploadDir.resolve(fileName));
+        }
 
         log.info("图片上传成功: {}, size={}B", fileName, file.getSize());
         return Result.ok("上传成功", UploadConstants.URL_PREFIX + fileName);

@@ -16,7 +16,9 @@ test('student identity registration waits for the server before returning', () =
 })
 
 test('student home blocks the flow when the backend reports no student identity', () => {
-  const source = read('src/pages/student/home.vue')
+  const page = read('src/pages/student/home.vue')
+  assert.match(page, /StudentCommunityPrototype/)
+  const source = read('src/components/StudentCommunityPrototype.vue')
   // 身份拦截：hasBoundIdentity + ensureBoundIdentity 引导完善信息
   assert.match(source, /hasBoundIdentity/)
   assert.match(source, /请先完善信息/)
@@ -29,8 +31,10 @@ test('login failures do not create a fake identity', () => {
 })
 
 test('switching a QA category reloads the filtered server result', () => {
-  const source = read('src/pages/volunteer/qa-center.vue')
+  const page = read('src/pages/volunteer/qa-center.vue')
+  assert.match(page, /VolunteerCommunityPrototype/)
+  const source = read('src/components/VolunteerCommunityPrototype.vue')
   assert.match(source, /await qaApi\.getForumPosts\(params\)/)
   assert.match(source, /params\.category = category/)
-  assert.match(source, /async function switchTag\(tag\)[\s\S]*await loadPosts\(tag\)/)
+  assert.match(source, /switchTag\([\s\S]*loadPosts\(/)
 })

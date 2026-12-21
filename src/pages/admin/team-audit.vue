@@ -65,15 +65,17 @@ import { useUserStore } from '@/store/modules/user'
 import NavBar from '@/components/NavBar.vue'
 import * as adminApi from '@/api/admin'
 import { formatTime } from '@/utils/format'
+import { safeNavigateBack } from '@/utils/nav'
 
 const userStore = useUserStore()
 const loading = ref(false)
+const acting = ref(false)
 const list = ref([])
 
 onShow(() => {
-  if (!userStore.isAdmin) {
-    uni.showToast({ title: '无权限访问', icon: 'none' })
-    setTimeout(() => uni.navigateBack(), 500)
+  if (!userStore.isSuperAdmin) {
+    uni.showToast({ title: '仅超级管理员可访问', icon: 'none' })
+    setTimeout(() => safeNavigateBack('/pages/index/index'), 500)
     return
   }
   loadApplications()
@@ -87,6 +89,7 @@ async function loadApplications() {
   } catch (e) {
     console.error('加载申请列表失败:', e)
     list.value = []
+    uni.showToast({ title: e?.message || '加载失败', icon: 'none' })
   } finally {
     loading.value = false
   }
@@ -109,27 +112,33 @@ function getDisplayReason(item) {
     // 格式："转让给:targetId;理由"
     const parts = item.reason.split(';')
     const reasonPart = parts.length > 1 ? parts[1] : ''
-    return reasonPart || '无理由'
+    const targetPrefix = item.targetVolunteerName ? `转让给 ${item.targetVolunteerName}` : ''
+    if (targetPrefix && reasonPart) return `${targetPrefix}（${reasonPart}）`
+    return targetPrefix || reasonPart || '无理由'
   }
   return item.reason || ''
 }
 
 function handleAudit(id, action) {
+  if (acting.value) return
   const actionText = action === 'APPROVED' ? '通过' : '拒绝'
   uni.showModal({
     title: '确认审核',
     content: `确定${actionText}该申请吗？`,
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || acting.value) return
+      acting.value = true
       try {
         uni.showLoading({ title: '审核中...' })
         await adminApi.auditTeamApplication(id, { action })
         uni.hideLoading()
         uni.showToast({ title: `已${actionText}`, icon: 'success' })
-        loadApplications()
+        await loadApplications()
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '审核失败', icon: 'none' })
+      } finally {
+        acting.value = false
       }
     }
   })

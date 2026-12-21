@@ -21,7 +21,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
      * 分页查询问答列表（支持分类筛选）
      */
     @Select("<script>"
-            + "SELECT qa.id, qa.title, qa.category, qa.question_content, qa.answer_content, "
+            + "SELECT qa.id, qa.target_volunteer_id, qa.title, qa.category, qa.question_content, qa.answer_content, "
             + "       qa.view_count, qa.asked_at, qa.answered_at, qa.audit_status, qa.is_public, "
             + "       qa.author_type, qa.university_id, qa.is_featured, pu.name AS university_name, "
             + "       COALESCE(hss.nickname, hss.name, av.name) AS asker_name, "
@@ -30,7 +30,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "       v.name AS answerer_name, "
             + "       uwv.avatar_url AS answerer_avatar, "
             + "       u.name AS answerer_university, "
-            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id) AS comment_count "
+            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id AND fc.status = 'VISIBLE') AS comment_count "
             + "FROM Youtube qa "
             + "LEFT JOIN high_school_student hss ON qa.asker_student_id = hss.id "
             + "LEFT JOIN user_wechat uw ON hss.openid = uw.openid "
@@ -49,6 +49,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "  <if test='auditStatus != null and auditStatus != \"\"'> AND qa.audit_status = #{auditStatus} </if>"
             + "  <if test='isPublic != null'> AND qa.is_public = #{isPublic} </if>"
             + "  <if test='category != null and category != \"\" and category != \"all\"'> AND qa.category = #{category} </if>"
+            + "  <if test='forumOnly != null and forumOnly'> AND qa.target_volunteer_id IS NULL </if>"
             + "</where>"
             + "ORDER BY qa.asked_at DESC"
             + "</script>")
@@ -58,19 +59,20 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
                              @Param("universityId") Integer universityId,
                              @Param("auditStatus") String auditStatus,
                              @Param("isPublic") Integer isPublic,
-                             @Param("category") String category);
+                             @Param("category") String category,
+                             @Param("forumOnly") Boolean forumOnly);
 
     /**
      * 统计待回答问题数量
      */
-    @Select("SELECT COUNT(*) FROM Youtube WHERE target_volunteer_id = #{volunteerId} AND answer_content IS NULL")
+    @Select("SELECT COUNT(*) FROM Youtube WHERE target_volunteer_id = #{volunteerId} AND answer_content IS NULL AND (audit_status IS NULL OR audit_status <> 'REJECTED')")
     int countUnanswered(@Param("volunteerId") Integer volunteerId);
 
     /**
      * 查询单个问答详情
      */
     @Select("<script>"
-            + "SELECT qa.id, qa.title, qa.category, qa.question_content, qa.answer_content, "
+            + "SELECT qa.id, qa.target_volunteer_id, qa.title, qa.category, qa.question_content, qa.answer_content, "
             + "       qa.view_count, qa.asked_at, qa.answered_at, qa.audit_status, qa.is_public, "
             + "       qa.author_type, qa.university_id, qa.is_featured, pu.name AS university_name, "
             + "       COALESCE(hss.nickname, hss.name, av.name) AS asker_name, "
@@ -79,7 +81,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "       v.name AS answerer_name, "
             + "       uwv.avatar_url AS answerer_avatar, "
             + "       u.name AS answerer_university, "
-            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id) AS comment_count, "
+            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id AND fc.status = 'VISIBLE') AS comment_count, "
             + "       (SELECT COUNT(*) FROM qa_like ql WHERE ql.qa_id = qa.id AND ql.target_type = 'post') AS like_count, "
             + "       (SELECT COUNT(*) FROM qa_favorite qf WHERE qf.qa_id = qa.id) AS favorite_count, "
             + "       (SELECT COUNT(*) FROM qa_like qla WHERE qla.qa_id = qa.id AND qla.target_type = 'answer') AS answer_like_count, "
@@ -153,13 +155,13 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "LEFT JOIN volunteer v ON qa.target_volunteer_id = v.id "
             + "LEFT JOIN user_wechat uwv ON v.openid = uwv.openid "
             + "LEFT JOIN university u ON v.university_id = u.id "
-            + "WHERE qa.target_volunteer_id = #{volunteerId} AND qa.answer_content IS NULL "
+            + "WHERE qa.target_volunteer_id = #{volunteerId} AND qa.answer_content IS NULL AND (qa.audit_status IS NULL OR qa.audit_status <> 'REJECTED') "
             + "ORDER BY qa.asked_at DESC")
     IPage<QAVO> selectUnanswered(Page<QAVO> page, @Param("volunteerId") Integer volunteerId);
 
     /** 查询当前志愿者已回答的一对一问答。 */
     @Select("SELECT qa.id, qa.title, qa.category, qa.question_content, qa.answer_content, "
-            + "       qa.view_count, qa.is_featured, qa.asked_at, qf.created_at AS activity_at, qa.answered_at, qa.audit_status, qa.is_public, "
+            + "       qa.view_count, qa.is_featured, qa.asked_at, qa.answered_at AS activity_at, qa.answered_at, qa.audit_status, qa.is_public, "
             + "       COALESCE(hss.nickname, hss.name, av.name) AS asker_name, "
             + "       COALESCE(uw.avatar_url, uw2.avatar_url, hss.avatar_url) AS asker_avatar, "
             + "       COALESCE(hs.name, au.name) AS asker_high_school, "
@@ -184,7 +186,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "       qa.view_count, qa.asked_at, qa.asked_at AS activity_at, qa.answered_at, qa.audit_status, qa.is_public, "
             + "       qa.author_type, qa.university_id, qa.is_featured, pu.name AS university_name, "
             + "       v.name AS asker_name, uwv.avatar_url AS asker_avatar, u.name AS asker_high_school, "
-            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id) AS comment_count "
+            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id AND fc.status = 'VISIBLE') AS comment_count "
             + "FROM Youtube qa "
             + "LEFT JOIN volunteer v ON qa.asker_volunteer_id = v.id "
             + "LEFT JOIN user_wechat uwv ON v.openid = uwv.openid "
@@ -204,7 +206,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "       COALESCE(hss.nickname, hss.name, av.name) AS asker_name, "
             + "       COALESCE(uw.avatar_url, uw2.avatar_url, hss.avatar_url) AS asker_avatar, "
             + "       COALESCE(hs.name, au.name) AS asker_high_school, "
-            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id) AS comment_count "
+            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id AND fc.status = 'VISIBLE') AS comment_count "
             + "FROM Youtube qa "
             + "LEFT JOIN high_school_student hss ON qa.asker_student_id = hss.id "
             + "LEFT JOIN user_wechat uw ON hss.openid = uw.openid "
@@ -213,23 +215,23 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "LEFT JOIN user_wechat uw2 ON av.openid = uw2.openid "
             + "LEFT JOIN university au ON av.university_id = au.id "
             + "WHERE qa.target_volunteer_id IS NULL AND qa.audit_status = 'APPROVED' AND qa.is_public = 1 "
-            + "ORDER BY (qa.view_count + (SELECT COUNT(*) FROM forum_comment fc2 WHERE fc2.post_id = qa.id) * 5) DESC "
+            + "ORDER BY (qa.view_count + (SELECT COUNT(*) FROM forum_comment fc2 WHERE fc2.post_id = qa.id AND fc2.status = 'VISIBLE') * 5) DESC "
             + "LIMIT #{limit}")
     List<QAVO> selectHotQuestions(@Param("limit") int limit);
 
     /** 论坛帖子列表：身份、大学、分类、精华和排序可组合。 */
     @Select("<script>"
-            + "SELECT qa.id, qa.title, qa.category, qa.question_content, qa.answer_content, "
+            + "SELECT qa.id, qa.target_volunteer_id, qa.title, qa.category, qa.question_content, qa.answer_content, "
             + "       qa.view_count, qa.asked_at, qa.answered_at, qa.audit_status, qa.is_public, "
             + "       qa.author_type, qa.university_id, qa.is_featured, pu.name AS university_name, "
             + "       COALESCE(hss.nickname, hss.name, av.name) AS asker_name, "
             + "       COALESCE(uw.avatar_url, uw2.avatar_url, hss.avatar_url) AS asker_avatar, "
             + "       COALESCE(hs.name, au.name) AS asker_high_school, "
-            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id) AS comment_count, "
+            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id AND fc.status = 'VISIBLE') AS comment_count, "
             + "       (SELECT COUNT(*) FROM qa_like ql WHERE ql.qa_id = qa.id AND ql.target_type = 'post') AS like_count, "
             + "       (SELECT COUNT(*) FROM qa_favorite qf WHERE qf.qa_id = qa.id) AS favorite_count, "
             + "       (qa.view_count "
-            + "        + (SELECT COUNT(*) FROM forum_comment fc2 WHERE fc2.post_id = qa.id) * 5 "
+            + "        + (SELECT COUNT(*) FROM forum_comment fc2 WHERE fc2.post_id = qa.id AND fc2.status = 'VISIBLE') * 5 "
             + "        + (SELECT COUNT(*) FROM qa_like ql2 WHERE ql2.qa_id = qa.id AND ql2.target_type = 'post') * 3 "
             + "        + (SELECT COUNT(*) FROM qa_favorite qf2 WHERE qf2.qa_id = qa.id) * 4) AS heat_score "
             + "FROM Youtube qa "
@@ -271,7 +273,7 @@ public interface QuestionAnswerMapper extends BaseMapper<QuestionAnswer> {
             + "       v.name AS answerer_name, "
             + "       uwv.avatar_url AS answerer_avatar, "
             + "       u.name AS answerer_university, "
-            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id) AS comment_count, "
+            + "       (SELECT COUNT(*) FROM forum_comment fc WHERE fc.post_id = qa.id AND fc.status = 'VISIBLE') AS comment_count, "
             + "       (SELECT COUNT(*) FROM qa_like ql WHERE ql.qa_id = qa.id AND ql.target_type = 'post') AS like_count, "
             + "       (SELECT COUNT(*) FROM qa_favorite qf WHERE qf.qa_id = qa.id) AS favorite_count "
             + "FROM Youtube qa "

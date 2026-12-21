@@ -32,4 +32,22 @@ public interface HighSchoolMapper extends BaseMapper<HighSchool> {
      */
     @Select("SELECT * FROM high_school WHERE province = #{province} AND city = #{city} ORDER BY name")
     List<HighSchool> selectByProvinceAndCity(@Param("province") String province, @Param("city") String city);
+
+    /**
+     * 按关键词模糊检索高中（匹配校名/省/市/区县）
+     */
+    @Select("<script>"
+            + "SELECT id, name, province, city, district, created_at FROM high_school "
+            + "<where>"
+            + "  <if test='keyword != null and keyword != \"\"'>"
+            + "    (name LIKE CONCAT('%', #{keyword}, '%') "
+            + "     OR province LIKE CONCAT('%', #{keyword}, '%') "
+            + "     OR city LIKE CONCAT('%', #{keyword}, '%') "
+            + "     OR district LIKE CONCAT('%', #{keyword}, '%'))"
+            + "  </if>"
+            + "</where>"
+            + "ORDER BY province ASC, city ASC, name ASC "
+            + "LIMIT #{limit}"
+            + "</script>")
+    List<HighSchool> searchByKeyword(@Param("keyword") String keyword, @Param("limit") int limit);
 }

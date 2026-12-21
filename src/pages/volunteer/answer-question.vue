@@ -18,52 +18,65 @@
         <text class="answer-question__q-text">{{ question.question }}</text>
       </view>
 
-      <!-- 回答输入 -->
-      <view class="answer-question__field">
-        <text class="answer-question__label">你的回答</text>
-        <textarea
-          class="answer-question__textarea"
-          v-model="answer"
-          placeholder="请输入你的回答，帮助学弟学妹了解更多信息..."
-          maxlength="1000"
-          :auto-height="false"
-        />
-        <text class="answer-question__count">{{ answer.length }}/1000</text>
+      <!-- 已回答只读视图（避免从通知点进已答问题时重填并被后端驳回） -->
+      <view v-if="question.answerContent" class="answer-question__answered">
+        <view class="answer-question__answered-head">
+          <text class="answer-question__answered-badge">已回答</text>
+          <text class="answer-question__time">{{ formatTime(question.answeredAt) }}</text>
+        </view>
+        <text class="answer-question__answered-text">{{ question.answerContent }}</text>
       </view>
 
-      <!-- 快捷回答 -->
-      <view class="answer-question__quick">
-        <text class="answer-question__quick-title">快捷回答模板</text>
-        <view class="answer-question__quick-list">
-          <view
-            class="answer-question__quick-item"
-            v-for="tpl in quickTemplates"
-            :key="tpl"
-            @tap="useTemplate(tpl)"
-          >
-            <text class="answer-question__quick-text">{{ tpl }}</text>
+      <template v-else>
+        <!-- 回答输入 -->
+        <view class="answer-question__field">
+          <text class="answer-question__label">你的回答</text>
+          <textarea
+            class="answer-question__textarea"
+            v-model="answer"
+            placeholder="请输入你的回答，帮助学弟学妹了解更多信息..."
+            maxlength="1000"
+            :auto-height="false"
+          />
+          <text class="answer-question__count">{{ answer.length }}/1000</text>
+        </view>
+
+        <!-- 快捷回答 -->
+        <view class="answer-question__quick">
+          <text class="answer-question__quick-title">快捷回答模板</text>
+          <view class="answer-question__quick-list">
+            <view
+              class="answer-question__quick-item"
+              v-for="tpl in quickTemplates"
+              :key="tpl"
+              @tap="useTemplate(tpl)"
+            >
+              <text class="answer-question__quick-text">{{ tpl }}</text>
+            </view>
           </view>
         </view>
-      </view>
 
-      <!-- 提交按钮 -->
-      <view class="answer-question__btn" @tap="handleSubmit">
-        <text class="answer-question__btn-text">提交回答</text>
-      </view>
+        <!-- 提交按钮 -->
+        <view class="answer-question__btn" @tap="handleSubmit">
+          <text class="answer-question__btn-text">{{ submitting ? '提交中...' : '提交回答' }}</text>
+        </view>
+      </template>
     </view>
   </view>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
-import { formatTime } from '@/utils/format'
+import { onLoad, onUnload } from '@dcloudio/uni-app'
+import { formatTime, resolveAssetUrl } from '@/utils/format'
+import { safeNavigateBack } from '@/utils/nav'
 import NavBar from '@/components/NavBar.vue'
 import * as qaApi from '@/api/qa'
 
 const questionId = ref(null)
 const answer = ref('')
 const submitting = ref(false)
+let navTimer = null
 
 const question = reactive({
   id: null,
@@ -71,7 +84,9 @@ const question = reactive({
   askerName: '',
   askerSchool: '',
   askerAvatar: '',
-  createdAt: ''
+  createdAt: '',
+  answerContent: '',
+  answeredAt: ''
 })
 
 const quickTemplates = [
@@ -81,10 +96,15 @@ const quickTemplates = [
 ]
 
 onLoad(async (options) => {
-  if (options.id && options.id !== 'undefined') {
-    questionId.value = options.id
-    await loadQuestion(options.id)
+  const id = Number(options?.id)
+  if (Number.isInteger(id) && id > 0) {
+    questionId.value = id
+    await loadQuestion(id)
   }
+})
+
+onUnload(() => {
+  if (navTimer) { clearTimeout(navTimer); navTimer = null }
 })
 
 async function loadQuestion(id) {
@@ -96,11 +116,14 @@ async function loadQuestion(id) {
       question: detail.questionContent,
       askerName: detail.askerName,
       askerSchool: detail.askerHighSchool,
-      createdAt: detail.askedAt
+      askerAvatar: resolveAssetUrl(detail.askerAvatar || ''),
+      createdAt: detail.askedAt,
+      answerContent: detail.answerContent || '',
+      answeredAt: detail.answeredAt || ''
     })
   } catch (e) {
     console.error('加载问题详情失败:', e)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
   }
 }
 
@@ -111,6 +134,10 @@ function useTemplate(tpl) {
 async function handleSubmit() {
   // 防重复提交：提交中禁止再次触发（快速连点会创建重复回答/通知）
   if (submitting.value) return
+  if (!questionId.value) {
+    uni.showToast({ title: '问题信息异常，请返回重试', icon: 'none' })
+    return
+  }
   if (!answer.value.trim()) {
     uni.showToast({ title: '请输入回答内容', icon: 'none' })
     return
@@ -128,15 +155,14 @@ async function handleSubmit() {
     uni.hideLoading()
     uni.showToast({ title: '回答成功', icon: 'success' })
 
-    setTimeout(() => {
-      uni.navigateBack()
+    navTimer = setTimeout(() => {
+      safeNavigateBack('/pages/volunteer/qa-center')
     }, 1500)
   } catch (e) {
     uni.hideLoading()
-    console.error('回答失败:', e)
-    uni.showToast({ title: '提交失败，请重试', icon: 'none' })
-  } finally {
     submitting.value = false
+    console.error('回答失败:', e)
+    uni.showToast({ title: e.message || '提交失败，请重试', icon: 'none' })
   }
 }
 </script>
@@ -204,6 +230,36 @@ async function handleSubmit() {
     line-height: 1.6;
   }
 
+  &__answered {
+    background: #fff;
+    border-radius: 16rpx;
+    padding: 24rpx;
+  }
+
+  &__answered-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16rpx;
+  }
+
+  &__answered-badge {
+    padding: 4rpx 14rpx;
+    border-radius: 999rpx;
+    background: #e7f8ed;
+    color: #15803d;
+    font-size: 22rpx;
+    font-weight: 600;
+  }
+
+  &__answered-text {
+    display: block;
+    font-size: 28rpx;
+    color: #1f2937;
+    line-height: 1.7;
+    white-space: pre-wrap;
+  }
+
   &__field {
     background: #fff;
     border-radius: 16rpx;
@@ -220,15 +276,16 @@ async function handleSubmit() {
   }
 
   &__textarea {
+    box-sizing: border-box;
     width: 100%;
     min-height: 240rpx;
     font-size: 28rpx;
-    color: #333;
-    line-height: 1.6;
-    padding: 16rpx;
-    border: 2rpx solid #e8e8e8;
-    border-radius: 12rpx;
-    background: #fafafa;
+    color: #1f2937;
+    line-height: 1.65;
+    padding: 20rpx 22rpx;
+    border: 2rpx solid #d4e1ed;
+    border-radius: 14rpx;
+    background: #f8fbfe;
   }
 
   &__count {

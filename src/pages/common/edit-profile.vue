@@ -7,8 +7,8 @@
     </view>
 
     <view v-else class="edit-profile__body">
-      <!-- 头像 -->
-      <view class="edit-profile__section">
+      <!-- 头像（仅学生/志愿者微信账号可上传头像，老师/管理员后台表无头像字段） -->
+      <view class="edit-profile__section" v-if="currentRole === 'student' || currentRole === 'volunteer'">
         <view class="edit-profile__row" @tap="changeAvatar">
           <text class="edit-profile__label">头像</text>
           <view class="edit-profile__row-right">
@@ -18,16 +18,16 @@
         </view>
       </view>
 
-      <!-- 昵称（所有角色） -->
-      <view class="edit-profile__section">
+      <!-- 昵称（仅学生有独立昵称，志愿者/老师/管理员均以姓名展示，避免修改昵称被后端忽略后回滚） -->
+      <view class="edit-profile__section" v-if="currentRole === 'student'">
         <view class="edit-profile__row">
           <text class="edit-profile__label">昵称</text>
           <input class="edit-profile__input" v-model="form.nickname" placeholder="请输入昵称" maxlength="20" />
         </view>
       </view>
 
-      <!-- 真实姓名（志愿者/老师/学生） -->
-      <view class="edit-profile__section" v-if="currentRole === 'volunteer' || currentRole === 'teacher' || currentRole === 'student'">
+      <!-- 真实姓名（所有角色） -->
+      <view class="edit-profile__section">
         <view class="edit-profile__row">
           <text class="edit-profile__label">姓名</text>
           <input class="edit-profile__input" v-model="form.name" placeholder="请输入真实姓名" maxlength="20" />
@@ -92,7 +92,7 @@
       <view class="edit-profile__section" v-if="currentRole === 'volunteer'">
         <view class="edit-profile__row">
           <text class="edit-profile__label">年级</text>
-          <picker :range="gradeOptions" :value="gradeIndex" @change="onGradeChange">
+          <picker class="edit-profile__picker-wrap" :range="gradeOptions" :value="gradeIndex" @change="onGradeChange">
             <view class="edit-profile__picker">
               <text :class="form.grade ? 'edit-profile__picker-text' : 'edit-profile__picker-placeholder'">
                 {{ form.grade || '请选择年级' }}
@@ -135,8 +135,10 @@ import HighSchoolSearch from '@/components/HighSchoolSearch.vue'
 import UniversitySearch from '@/components/UniversitySearch.vue'
 import * as profileApi from '@/api/profile'
 import * as studentApi from '@/api/student'
+import * as authApi from '@/api/auth'
 import { BASE_URL } from '@/api/index'
 import { getToken } from '@/utils/auth'
+import { safeNavigateBack } from '@/utils/nav'
 
 const uniApi = uni
 const userStore = useUserStore()
@@ -215,11 +217,15 @@ async function loadProfile() {
       form.major = data.major || ''
       form.grade = data.grade || ''
       form.highSchoolId = data.highSchoolId || null
-      if (form.highSchoolId === userStore.userInfo?.highSchoolId) {
-        hsSelectedName.value = data.highSchoolName || userStore.userInfo?.highSchoolName || ''
-      }
+      hsSelectedName.value = data.highSchoolName
+        || (form.highSchoolId && form.highSchoolId === userStore.userInfo?.highSchoolId
+          ? (userStore.userInfo?.highSchoolName || '')
+          : '')
       form.universityId = data.universityId || null
-      uniSelectedName.value = data.universityName || userStore.userInfo?.universityName || ''
+      uniSelectedName.value = data.universityName
+        || (form.universityId && form.universityId === userStore.userInfo?.universityId
+          ? (userStore.userInfo?.universityName || '')
+          : '')
       gradeIndex.value = gradeOptions.indexOf(form.grade)
     }
 
@@ -233,14 +239,20 @@ async function loadProfile() {
           form.avatarUrl = studentInfo.avatarUrl || form.avatarUrl
           form.highSchoolId = studentInfo.highSchoolId || form.highSchoolId
           hsSelectedName.value = studentInfo.highSchoolName || hsSelectedName.value
-          userStore.updateUserInfo({
-            relatedId: studentInfo.id,
-            userType: 'student',
-            name: studentInfo.name,
-            phone: studentInfo.phone,
-            highSchoolId: studentInfo.highSchoolId,
-            highSchoolName: studentInfo.highSchoolName
-          })
+          // 同步刷新携带 relatedId 的学生 JWT，避免后续提问/评论/消息接口 403
+          try {
+            const identity = await authApi.switchIdentity('student')
+            userStore.setWechatIdentity(identity, 'student')
+          } catch (syncErr) {
+            userStore.updateUserInfo({
+              relatedId: studentInfo.id,
+              userType: 'student',
+              name: studentInfo.name,
+              phone: studentInfo.phone,
+              highSchoolId: studentInfo.highSchoolId,
+              highSchoolName: studentInfo.highSchoolName
+            })
+          }
           registrationMode.value = false
         }
       } catch (e) {
@@ -277,6 +289,7 @@ function changeAvatar() {
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
+      uniApi.showLoading({ title: '上传中...' })
       uniApi.uploadFile({
         url: BASE_URL + '/api/upload/image',
         filePath: res.tempFilePaths[0],
@@ -284,6 +297,7 @@ function changeAvatar() {
         // 上传接口需登录，uploadFile 不会自动带 token，必须手动携带
         header: { Authorization: `Bearer ${getToken() || ''}` },
         success: (uploadRes) => {
+          uniApi.hideLoading()
           if (uploadRes.statusCode !== 200) {
             uniApi.showToast({ title: '头像上传失败，请重试', icon: 'none' })
             return
@@ -292,6 +306,7 @@ function changeAvatar() {
             const data = JSON.parse(uploadRes.data)
             if (data.code === 200 && data.data) {
               form.avatarUrl = data.data
+              uniApi.showToast({ title: '头像已上传，请点击保存', icon: 'none' })
             } else {
               uniApi.showToast({ title: data.message || '头像上传失败', icon: 'none' })
             }
@@ -301,6 +316,7 @@ function changeAvatar() {
           }
         },
         fail: (err) => {
+          uniApi.hideLoading()
           console.error('头像上传失败:', err)
           uniApi.showToast({ title: '头像上传失败，请重试', icon: 'none' })
         }
@@ -327,7 +343,9 @@ function onUniversitySelect(university) {
 async function handleSave() {
   if (saving.value) return
 
-  const nick = form.nickname.trim() || userStore.userInfo?.nickname || ''
+  const nick = currentRole.value === 'student'
+    ? (form.nickname.trim() || userStore.userInfo?.nickname || '')
+    : (form.name?.trim() || form.nickname.trim() || '')
   const phone = form.phone.trim()
   // 所有角色统一：优先使用用户填写的真实姓名，未填才回退昵称（修复志愿者姓名被静默丢弃）
   const name = form.name?.trim() || nick
@@ -363,6 +381,11 @@ async function handleSave() {
     wechatId: form.wechatId?.trim()
   }
 
+  // 学生可修改所在高中
+  if (currentRole.value === 'student' && form.highSchoolId) {
+    updates.highSchoolId = form.highSchoolId
+  }
+
   // 志愿者可修改就读大学（后端校验：在队伍中时需先退出队伍）
   if (currentRole.value === 'volunteer' && form.universityId) {
     updates.universityId = form.universityId
@@ -386,18 +409,27 @@ async function handleSave() {
       }, 'student')
     } else {
       await profileApi.updateProfile(updates)
-      userStore.updateUserInfo({ ...updates, avatar: form.avatarUrl })
+      const localUpdates = { ...updates, avatar: form.avatarUrl }
+      if (currentRole.value === 'student' && form.highSchoolId) {
+        localUpdates.highSchoolName = hsSelectedName.value
+      }
+      if (currentRole.value === 'volunteer' && form.universityId) {
+        localUpdates.universityName = uniSelectedName.value
+      }
+      userStore.updateUserInfo(localUpdates)
     }
 
+    uniApi.hideLoading()
     uniApi.showToast({ title: registering ? '注册成功' : '保存成功', icon: 'success' })
     setTimeout(() => {
       if (registering) {
-        uniApi.reLaunch({ url: '/pages/student/home' })
+        uniApi.reLaunch({ url: '/pages/student/home', fail: () => {} })
       } else {
-        uniApi.navigateBack()
+        safeNavigateBack('/pages/student/profile')
       }
     }, 500)
   } catch (e) {
+    uniApi.hideLoading()
     console.error('保存资料失败:', e)
     // 异常机制：失败弹窗展示具体原因（如"您已注册过高中生身份"），不吞错误
     uniApi.showModal({
@@ -407,7 +439,6 @@ async function handleSave() {
       confirmText: '知道了'
     })
   } finally {
-    uniApi.hideLoading()
     saving.value = false
   }
 }
@@ -429,16 +460,19 @@ async function handleSave() {
 
   &__row-right { display: flex; align-items: center; gap: 12rpx; }
   &__school-search { flex: 1; min-width: 0; }
-  &__label { font-size: 30rpx; color: #333; width: 140rpx; flex-shrink: 0; }
-  &__input { flex: 1; font-size: 30rpx; color: #333; text-align: right; }
+  &__label { font-size: 28rpx; font-weight: 500; color: #334155; width: 140rpx; flex-shrink: 0; }
+  &__input { box-sizing: border-box; flex: 1; height: 74rpx; padding: 0 20rpx; background: #f8fbfe; border: 2rpx solid #dce7f2; border-radius: 12rpx; font-size: 28rpx; color: #1f2937; text-align: left; }
   &__avatar-img { width: 100rpx; height: 100rpx; border-radius: 50%; background: #f0f0f0; }
-  &__value { font-size: 28rpx; color: #5B9BD5; }
-  &__arrow { font-size: 36rpx; color: #ccc; }
+  &__value { font-size: 28rpx; color: #397cba; font-weight: 600; }
+  &__arrow { font-size: 36rpx; color: #94a3b8; }
 
+  &__picker-wrap { flex: 1; min-width: 0; }
   &__picker {
-    flex: 1; display: flex; align-items: center; justify-content: flex-end;
-    &-text { font-size: 30rpx; color: #333; }
-    &-placeholder { font-size: 30rpx; color: #ccc; }
+    box-sizing: border-box; width: 100%; height: 74rpx; padding: 0 20rpx;
+    background: #f8fbfe; border: 2rpx solid #dce7f2; border-radius: 12rpx;
+    display: flex; align-items: center; justify-content: space-between;
+    &-text { font-size: 28rpx; color: #1f2937; }
+    &-placeholder { font-size: 28rpx; color: #94a3b8; }
   }
 
   &__tip { font-size: 24rpx; color: #999; padding: 20rpx 32rpx; display: block; }

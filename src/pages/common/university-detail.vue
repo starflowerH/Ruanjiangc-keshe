@@ -2,6 +2,8 @@
   <view class="uni-detail">
     <NavBar title="高校详情" />
 
+    <image v-if="university.bannerUrl" class="uni-detail__banner" :src="university.bannerUrl" mode="aspectFill" @tap="previewImages([university.bannerUrl], 0)" />
+
     <view class="uni-detail__header">
       <image class="uni-detail__logo" :src="university.logo || '/static/images/default-uni.png'" mode="aspectFill" />
       <view class="uni-detail__header-info">
@@ -30,6 +32,27 @@
         <text class="uni-detail__card-title">学校简介</text>
         <text class="uni-detail__card-content">{{ university.intro || '暂无简介' }}</text>
       </view>
+      <view class="uni-detail__card" v-if="university.admissionPolicy || university.admissionUrl">
+        <text class="uni-detail__card-title">招生政策</text>
+        <text class="uni-detail__card-content" v-if="university.admissionPolicy">{{ university.admissionPolicy }}</text>
+        <view class="uni-detail__policy-link" v-if="university.admissionUrl" @tap="copyAdmissionUrl">
+          <text class="uni-detail__policy-url">招生官网：{{ university.admissionUrl }}</text>
+          <text class="uni-detail__policy-copy">复制</text>
+        </view>
+      </view>
+      <view class="uni-detail__card" v-if="university.galleryImages.length">
+        <text class="uni-detail__card-title">校园风光</text>
+        <view class="uni-detail__gallery">
+          <image
+            v-for="(img, idx) in university.galleryImages"
+            :key="idx"
+            class="uni-detail__gallery-img"
+            :src="img"
+            mode="aspectFill"
+            @tap="previewImages(university.galleryImages, idx)"
+          />
+        </view>
+      </view>
     </view>
 
     <!-- 专业介绍 -->
@@ -47,20 +70,36 @@
 
     <!-- 分数线 -->
     <view class="uni-detail__section" v-if="activeTab === 'score'">
-      <view class="uni-detail__card" v-for="score in scoreLines" :key="score.id">
+      <view class="uni-detail__card" v-for="(score, idx) in scoreLines" :key="score.id || idx">
         <view class="uni-detail__score-head">
           <text class="uni-detail__score-year">{{ score.year }}年</text>
-          <text class="uni-detail__score-type">{{ score.localType }}</text>
-          <text class="uni-detail__score-batch">{{ score.localBatch }}</text>
+          <text class="uni-detail__score-type" v-if="score.localType">{{ score.localType }}</text>
+          <text class="uni-detail__score-batch" v-if="score.localBatch">{{ score.localBatch }}</text>
         </view>
-        <view class="uni-detail__score-row">
-          <text class="uni-detail__score-label">最低分</text>
-          <text class="uni-detail__score-value">{{ score.minScore ?? '-' }}</text>
-        </view>
-        <view class="uni-detail__score-row">
-          <text class="uni-detail__score-label">最低位次</text>
-          <text class="uni-detail__score-value">{{ score.minSection ? score.minSection + ' 名' : '-' }}</text>
-        </view>
+        <template v-if="score.minScore !== undefined || score.minSection !== undefined">
+          <view class="uni-detail__score-row">
+            <text class="uni-detail__score-label">最低分</text>
+            <text class="uni-detail__score-value">{{ score.minScore ?? '-' }}</text>
+          </view>
+          <view class="uni-detail__score-row">
+            <text class="uni-detail__score-label">最低位次</text>
+            <text class="uni-detail__score-value">{{ score.minSection ? score.minSection + ' 名' : '-' }}</text>
+          </view>
+        </template>
+        <template v-else>
+          <view class="uni-detail__score-row" v-if="score.scienceMin">
+            <text class="uni-detail__score-label">物理类/理科最低分</text>
+            <text class="uni-detail__score-value">{{ score.scienceMin }}</text>
+          </view>
+          <view class="uni-detail__score-row" v-if="score.artMin">
+            <text class="uni-detail__score-label">历史类/文科最低分</text>
+            <text class="uni-detail__score-value">{{ score.artMin }}</text>
+          </view>
+          <view class="uni-detail__score-row" v-if="score.minRank">
+            <text class="uni-detail__score-label">最低位次</text>
+            <text class="uni-detail__score-value">{{ score.minRank }} 名</text>
+          </view>
+        </template>
       </view>
       <Empty v-if="!scoreLines.length" text="暂无分数线信息" icon="📊" />
     </view>
@@ -90,6 +129,7 @@ import { useAppStore } from '@/store/modules/app'
 import * as universityApi from '@/api/university'
 import * as volunteerApi from '@/api/team'
 import { request } from '@/api/index'
+import { resolveAssetUrl } from '@/utils/format'
 
 const userStore = useUserStore()
 const appStore = useAppStore()
@@ -100,8 +140,12 @@ const university = reactive({
   id: null,
   name: '',
   logo: '',
+  bannerUrl: '',
+  galleryImages: [],
   slogan: '',
   intro: '',
+  admissionPolicy: '',
+  admissionUrl: '',
   tags: []
 })
 const activeTab = ref('intro')
@@ -186,19 +230,22 @@ async function loadDetail(id) {
 async function loadScoreLines(id) {
   try {
     const lines = await universityApi.getUniversityScoreLines(id)
-    if (Array.isArray(lines)) {
+    if (Array.isArray(lines) && lines.length > 0) {
       scoreLines.value = lines
     }
   } catch (e) {
     console.error('加载录取分数线失败:', e)
-    scoreLines.value = []
   }
 }
 
 function mapUniversityData(detail) {
   university.id = detail.id
   university.name = detail.name || ''
-  university.logo = detail.logoUrl || ''
+  university.logo = resolveAssetUrl(detail.logoUrl || '')
+  university.bannerUrl = ''
+  university.galleryImages = []
+  university.admissionPolicy = ''
+  university.admissionUrl = ''
   university.intro = detail.description || ''
   // 根据大学名称匹配特征信息
   const name = detail.name || ''
@@ -229,11 +276,22 @@ async function loadContent(id) {
       silent: true
     })
     if (!content) return
-    if (content.logoUrl) university.logo = content.logoUrl
+    if (content.logoUrl) university.logo = resolveAssetUrl(content.logoUrl)
+    if (content.bannerUrl) university.bannerUrl = resolveAssetUrl(content.bannerUrl)
+    if (content.galleryImages) {
+      try {
+        const parsed = JSON.parse(content.galleryImages)
+        if (Array.isArray(parsed)) {
+          university.galleryImages = parsed.map(resolveAssetUrl).filter(Boolean)
+        }
+      } catch (e) { /* ignore */ }
+    }
     if (content.slogan) university.slogan = content.slogan
     if (content.description) university.intro = content.description
+    if (content.admissionPolicy) university.admissionPolicy = content.admissionPolicy
+    if (content.admissionUrl) university.admissionUrl = content.admissionUrl
     if (content.tags) {
-      university.tags = String(content.tags).split(',').map(t => t.trim()).filter(Boolean)
+      university.tags = String(content.tags).split(/[,，]/).map(t => t.trim()).filter(Boolean)
     }
     if (content.majors) {
       try {
@@ -292,9 +350,15 @@ async function loadVolunteers(detail) {
     const highSchoolId = userStore.userInfo?.highSchoolId || appStore.selectedHighSchoolId
     if (highSchoolId) {
       const volunteerList = await volunteerApi.getTeamsByHighSchool(highSchoolId)
-      // 过滤出当前大学的志愿者
+      // 过滤出当前大学的志愿者，并映射头像/队长字段以适配 StudentCard
       const uniName = detail.name || ''
-      volunteers.value = (volunteerList || []).filter(v => v.universityName === uniName)
+      volunteers.value = (volunteerList || [])
+        .filter(v => v.universityName === uniName)
+        .map(v => ({
+          ...v,
+          avatar: resolveAssetUrl(v.avatarUrl || v.avatar || ''),
+          isCaptain: v.isCaptain === true || v.isCaptainApplicant === 1
+        }))
     } else {
       volunteers.value = []
     }
@@ -339,6 +403,19 @@ function generateMockUniversity(id) {
   volunteers.value = []
 }
 
+function previewImages(urls, currentIndex) {
+  if (!urls || !urls.length) return
+  uni.previewImage({ urls, current: urls[currentIndex] || urls[0] })
+}
+
+function copyAdmissionUrl() {
+  if (!university.admissionUrl) return
+  uni.setClipboardData({
+    data: university.admissionUrl,
+    success: () => uni.showToast({ title: '已复制招生官网地址', icon: 'none' })
+  })
+}
+
 function handleAsk(volunteer) {
   if (!userStore.isLoggedIn) {
     uni.navigateTo({ url: '/pages/common/login' })
@@ -354,6 +431,13 @@ function handleAsk(volunteer) {
 .uni-detail {
   min-height: 100vh;
   background: #F2F6FB;
+
+  &__banner {
+    width: 100%;
+    height: 320rpx;
+    display: block;
+    background: #e2e8f0;
+  }
 
   &__header {
     background: #fff;
@@ -464,6 +548,48 @@ function handleAsk(volunteer) {
     font-size: 26rpx;
     color: #666;
     line-height: 1.8;
+    white-space: pre-wrap;
+  }
+
+  &__policy-link {
+    margin-top: 16rpx;
+    padding: 16rpx 20rpx;
+    border-radius: 12rpx;
+    background: #f4f8fc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16rpx;
+  }
+
+  &__policy-url {
+    flex: 1;
+    min-width: 0;
+    font-size: 24rpx;
+    color: #397cba;
+    word-break: break-all;
+  }
+
+  &__policy-copy {
+    flex-shrink: 0;
+    font-size: 22rpx;
+    color: #fff;
+    background: #5B9BD5;
+    padding: 6rpx 18rpx;
+    border-radius: 999rpx;
+  }
+
+  &__gallery {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12rpx;
+  }
+
+  &__gallery-img {
+    width: 100%;
+    height: 200rpx;
+    border-radius: 12rpx;
+    background: #f0f0f0;
   }
 
   &__major-name {

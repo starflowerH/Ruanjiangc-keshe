@@ -108,6 +108,14 @@ export function toggleQAPublic(id, isPublic) {
 
 /* ==================== 论坛治理 ==================== */
 
+export function getForumAuditConfig() {
+  return request({ url: '/api/admin/forum/audit-config', method: 'GET' })
+}
+
+export function updateForumAuditConfig(postAuditEnabled) {
+  return request({ url: '/api/admin/forum/audit-config', method: 'PUT', data: { postAuditEnabled: Boolean(postAuditEnabled) } })
+}
+
 export function setForumModerator(volunteerId, active = true, isTeacher = false) {
   const url = isTeacher
     ? `/api/teacher/forum/moderators/${volunteerId}`

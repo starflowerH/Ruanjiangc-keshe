@@ -27,8 +27,10 @@ export const useAppStore = defineStore('app', () => {
   // 初始化系统信息
   function initSystemInfo() {
     try {
-      // 优先新 API，避免 getSystemInfoSync 弃用警告；老版本基础库自动降级
-      const info = typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync()
+      // 优先新 API，避免 getSystemInfoSync 弃用警告；同时合并 getDeviceInfo 获取 platform (isIOS)
+      const winInfo = typeof uni.getWindowInfo === 'function' ? uni.getWindowInfo() : uni.getSystemInfoSync()
+      const devInfo = typeof uni.getDeviceInfo === 'function' ? uni.getDeviceInfo() : {}
+      const info = { ...winInfo, ...devInfo }
       systemInfo.value = info
       statusBarHeight.value = info.statusBarHeight || 0
     } catch (e) {

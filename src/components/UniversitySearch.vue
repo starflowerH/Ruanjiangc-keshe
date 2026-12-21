@@ -96,14 +96,14 @@ const loading = ref(false)
 const errorMessage = ref('')
 const keyboardHeight = ref(0)
 const inputFocused = ref(false)
-let offKeyboard = null
+let kbHandler = null
 let lastKbUpdate = 0
 let loaded = false
 
-// 键盘弹起时给面板底部让出键盘高度，避免遮挡搜索结果
-const panelStyle = computed(() => ({
-  paddingBottom: (keyboardHeight.value > 0 ? keyboardHeight.value : 0) + 'px'
-}))
+// 键盘弹起时给面板底部让出键盘高度；未弹起时不写 0px 以保留 CSS safe-area-inset-bottom
+const panelStyle = computed(() => (
+  keyboardHeight.value > 0 ? { paddingBottom: `${keyboardHeight.value}px` } : {}
+))
 
 // 搜索遮罩层级可配置：嵌套在自定义弹层(sheet/mask)内时需高于外层弹层层级
 const maskStyle = computed(() => ({
@@ -122,15 +122,17 @@ function open() {
   loadUniversities()
   // 微信小程序：监听键盘高度变化（节流，防止高频重渲染）
   // #ifdef MP-WEIXIN
-  if (!offKeyboard) {
-    offKeyboard = uni.onKeyboardHeightChange((res) => {
+  if (!kbHandler) {
+    kbHandler = (res) => {
       const h = res?.height || 0
       const now = Date.now()
       if (h === keyboardHeight.value) return
-      if (now - lastKbUpdate < 200) return
+      // 键盘收起事件(h === 0)绝不节流丢弃，避免底部 paddingBottom 卡死在 300px
+      if (h > 0 && now - lastKbUpdate < 200) return
       lastKbUpdate = now
       keyboardHeight.value = h
-    })
+    }
+    uni.onKeyboardHeightChange(kbHandler)
   }
   // #endif
 }
@@ -138,6 +140,7 @@ function open() {
 function close() {
   visible.value = false
   keyword.value = ''
+  keyboardHeight.value = 0
 }
 
 async function loadUniversities() {
@@ -189,9 +192,9 @@ function selectUniversity(university) {
 
 onUnmounted(() => {
   // #ifdef MP-WEIXIN
-  if (offKeyboard) {
-    offKeyboard()
-    offKeyboard = null
+  if (kbHandler) {
+    uni.offKeyboardHeightChange?.(kbHandler)
+    kbHandler = null
   }
   // #endif
   keyboardHeight.value = 0
@@ -279,7 +282,7 @@ onUnmounted(() => {
   }
 
   &__input { flex: 1; height: 76rpx; font-size: 28rpx; color: #1f2937; }
-  &__results { flex: 1; min-height: 0; }
+  &__results { flex: 1; height: 0; min-height: 0; }
 
   &__item {
     min-height: 112rpx;

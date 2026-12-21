@@ -95,9 +95,17 @@ public class NotificationController {
                                    @RequestAttribute(value = "relatedType", required = false) String relatedType,
                                    @RequestAttribute(value = "userType", required = false) String userType) {
         if (userId != null && body != null && body.get("id") != null) {
-            Integer id = ((Number) body.get("id")).intValue();
-            String lookupType = relatedType != null ? relatedType : userType;
-            notificationService.markAsRead(id, userId, lookupType);
+            Object rawId = body.get("id");
+            Integer id = null;
+            if (rawId instanceof Number n) {
+                id = n.intValue();
+            } else if (rawId instanceof String s && !s.isBlank()) {
+                try { id = Integer.valueOf(s.trim()); } catch (NumberFormatException ignored) { }
+            }
+            if (id != null) {
+                String lookupType = relatedType != null ? relatedType : userType;
+                notificationService.markAsRead(id, userId, lookupType);
+            }
         }
         return Result.ok();
     }

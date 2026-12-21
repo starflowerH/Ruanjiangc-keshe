@@ -1,8 +1,11 @@
 <template>
   <view class="qa-item" @tap="handleTap">
     <view class="qa-item__question">
-      <view class="qa-item__q-icon">问</view>
-      <text class="qa-item__q-text">{{ data.question || data.questionContent }}</text>
+      <view class="qa-item__q-icon">{{ isForumPost ? '帖' : '问' }}</view>
+      <view class="qa-item__q-body">
+        <text class="qa-item__q-title" v-if="data.title">{{ data.title }}</text>
+        <text class="qa-item__q-text" v-if="!data.title || (data.questionContent && data.questionContent !== data.title)">{{ data.question || data.questionContent }}</text>
+      </view>
       <text class="qa-item__featured" v-if="data.isFeatured">精华</text>
     </view>
     <view class="qa-item__answer" v-if="data.answer || data.answerContent">
@@ -10,8 +13,9 @@
       <text class="qa-item__a-text">{{ data.answer || data.answerContent }}</text>
     </view>
     <view class="qa-item__meta">
-      <text class="qa-item__asker" v-if="data.askerName">提问者：{{ formatIdentityName(data.askerName, data.authorType) }}</text>
+      <text class="qa-item__asker" v-if="data.askerName">提问者：{{ formatIdentityName(data.askerName, data.authorType || 'student') }}</text>
       <text class="qa-item__answerer" v-if="data.answererName">回答者：{{ data.answererName }}</text>
+      <text class="qa-item__discussion" v-if="isForumPost">{{ forumStatusLabel }}</text>
       <text class="qa-item__time">{{ formatTime(data.askedAt || data.createdAt) }}</text>
     </view>
     <view class="qa-item__status" v-if="showStatus">
@@ -36,6 +40,19 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['tap'])
+
+const isForumPost = computed(() => {
+  const d = props.data || {}
+  if (d.targetVolunteerId != null) return false
+  return Number(d.isPublic) === 1 || Boolean(d.title) || Number(d.commentCount || 0) > 0
+})
+
+const forumStatusLabel = computed(() => {
+  const d = props.data || {}
+  if (d.auditStatus === 'PENDING') return '公开帖 · 审核中'
+  if (d.auditStatus === 'REJECTED') return '公开帖 · 未通过'
+  return `公开帖 · ${d.commentCount || 0} 条讨论`
+})
 
 const statusText = computed(() => {
   const map = {
@@ -83,13 +100,31 @@ function handleTap() {
     flex-shrink: 0;
   }
 
-  &__q-text {
+  &__q-body {
     flex: 1;
     min-width: 0;
-    font-size: 28rpx;
-    color: #333;
-    font-weight: 500;
+  }
+
+  &__q-title {
+    display: block;
+    font-size: 29rpx;
+    color: #1f2937;
+    font-weight: 700;
+    line-height: 1.45;
+    margin-bottom: 6rpx;
+  }
+
+  &__q-text {
+    display: block;
+    font-size: 26rpx;
+    color: #4b5563;
+    font-weight: 400;
     line-height: 1.5;
+  }
+
+  &__discussion {
+    color: #397cba;
+    font-weight: 600;
   }
 
   &__featured {

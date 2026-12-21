@@ -1,93 +1,163 @@
 <template>
-  <view v-if="!isLoggedIn" class="splash">
-    <!-- 顶部渐变区域 -->
-    <view class="splash__top">
-      <view class="splash__top-bg"></view>
+  <view v-if="!isLoggedIn" class="landing">
+    <!-- 顶部深海学院蓝品牌头图 -->
+    <view class="landing__hero" :style="{ paddingTop: (statusBarHeight + 28) + 'px' }">
+      <view class="landing__hero-glow landing__hero-glow--tr"></view>
+      <view class="landing__hero-glow landing__hero-glow--bl"></view>
+      <view class="landing__hero-grid"></view>
 
-      <!-- 装饰元素 -->
-      <view class="splash__deco splash__deco--1"></view>
-      <view class="splash__deco splash__deco--2"></view>
-      <view class="splash__deco splash__deco--3"></view>
-
-      <view class="splash__brand">
-        <view class="splash__logo">
-          <view class="splash__logo-inner">
-            <text class="splash__logo-icon">🎓</text>
+      <view class="landing__hero-inner">
+        <view class="landing__brand-row">
+          <view class="landing__crest">
+            <image class="landing__crest-img" src="/static/images/brand-crest.png" mode="aspectFit" />
           </view>
-          <view class="splash__logo-shadow"></view>
+          <view class="landing__brand-badge">
+            <text class="landing__brand-badge-text">高校招生宣讲协作平台</text>
+          </view>
         </view>
-        <view class="splash__text">
-          <text class="splash__title">招生宣传系统</text>
-          <view class="splash__divider"></view>
-          <text class="splash__subtitle">连接梦想与未来</text>
+
+        <text class="landing__title">招生宣传平台</text>
+        <text class="landing__subtitle">连接高中生与在校学长学姐的真实升学问答社区</text>
+
+        <view class="landing__highlights">
+          <view class="landing__highlight">
+            <text class="landing__highlight-num">130+</text>
+            <text class="landing__highlight-label">广东高校资料</text>
+          </view>
+          <view class="landing__highlight-sep"></view>
+          <view class="landing__highlight">
+            <text class="landing__highlight-num">1对1</text>
+            <text class="landing__highlight-label">同校校友答疑</text>
+          </view>
+          <view class="landing__highlight-sep"></view>
+          <view class="landing__highlight">
+            <text class="landing__highlight-num">实名</text>
+            <text class="landing__highlight-label">宣讲队伍协作</text>
+          </view>
         </view>
       </view>
     </view>
 
-    <!-- 底部卡片区域 -->
-    <view class="splash__bottom">
-      <view class="splash__welcome">
-        <text class="splash__welcome-text">请选择你的身份</text>
+    <!-- 角色选择主体区 -->
+    <view class="landing__sheet">
+      <view class="landing__section-head">
+        <text class="landing__section-title">选择你的身份</text>
+        <text class="landing__section-hint">按角色进入对应空间</text>
       </view>
 
-      <!-- 四角色 2×2 网格 -->
-      <view class="splash__cards">
-        <view class="splash__card" @tap="enterAsStudent" hover-class="splash__card--hover">
-          <view class="splash__card-icon-box splash__card-icon-box--student">
-            <text class="splash__card-icon">🎓</text>
+      <!-- 核心双端角色（高权重全宽卡片） -->
+      <view class="landing__primary-list">
+        <view
+          class="role-hero-card role-hero-card--student"
+          hover-class="role-hero-card--hover"
+          :hover-stay-time="120"
+          @tap="enterAsStudent"
+        >
+          <view class="role-hero-card__icon-wrap role-hero-card__icon-wrap--student">
+            <image class="role-hero-card__icon" src="/static/images/role-student.png" mode="aspectFit" />
           </view>
-          <text class="splash__card-title">高中生</text>
-          <text class="splash__card-desc">探索高校 · 咨询学长学姐</text>
+          <view class="role-hero-card__body">
+            <view class="role-hero-card__head">
+              <text class="role-hero-card__title">高中生</text>
+              <text class="role-hero-card__tag role-hero-card__tag--student">查高校 · 问校友</text>
+            </view>
+            <text class="role-hero-card__desc">查看高校录取位次与专业介绍，向同高中毕业的学长学姐直接提问</text>
+          </view>
+          <view class="role-hero-card__arrow">
+            <text class="role-hero-card__arrow-text">›</text>
+          </view>
         </view>
 
-        <view class="splash__card" @tap="enterAsVolunteer" hover-class="splash__card--hover">
-          <view class="splash__card-icon-box splash__card-icon-box--volunteer">
-            <text class="splash__card-icon">🎯</text>
+        <view
+          class="role-hero-card role-hero-card--volunteer"
+          hover-class="role-hero-card--hover"
+          :hover-stay-time="120"
+          @tap="enterAsVolunteer"
+        >
+          <view class="role-hero-card__icon-wrap role-hero-card__icon-wrap--volunteer">
+            <image class="role-hero-card__icon" src="/static/images/role-volunteer.png" mode="aspectFit" />
           </view>
-          <text class="splash__card-title">大学生</text>
-          <text class="splash__card-desc">志愿答疑 · 分享大学生活</text>
-        </view>
-
-        <view class="splash__card" @tap="enterAsAdmin" hover-class="splash__card--hover">
-          <view class="splash__card-icon-box splash__card-icon-box--admin">
-            <text class="splash__card-icon">🔐</text>
+          <view class="role-hero-card__body">
+            <view class="role-hero-card__head">
+              <text class="role-hero-card__title">大学生志愿者</text>
+              <text class="role-hero-card__tag role-hero-card__tag--volunteer">组队 · 答疑</text>
+            </view>
+            <text class="role-hero-card__desc">报名加入返乡宣讲队，在线解答学弟学妹疑问并分享真实大学生活</text>
           </view>
-          <text class="splash__card-title">管理员</text>
-          <text class="splash__card-desc">系统管理 · 数据审核</text>
-        </view>
-
-        <view class="splash__card" @tap="enterAsTeacher" hover-class="splash__card--hover">
-          <view class="splash__card-icon-box splash__card-icon-box--teacher">
-            <text class="splash__card-icon">👨‍🏫</text>
+          <view class="role-hero-card__arrow">
+            <text class="role-hero-card__arrow-text">›</text>
           </view>
-          <text class="splash__card-title">大学老师</text>
-          <text class="splash__card-desc">管理本校 · 编辑宣传资料</text>
         </view>
       </view>
 
-      <!-- 底部提示 -->
-      <view class="splash__footer">
-        <view class="splash__footer-line"></view>
-        <text class="splash__footer-text">招生宣传平台 v1.0</text>
-        <view class="splash__footer-line"></view>
+      <!-- 校方与管理入口（次级双列精简卡片） -->
+      <view class="landing__staff-head">
+        <view class="landing__staff-line"></view>
+        <text class="landing__staff-label">校方与平台管理</text>
+        <view class="landing__staff-line"></view>
+      </view>
+
+      <view class="landing__staff-grid">
+        <view
+          class="role-staff-card"
+          hover-class="role-staff-card--hover"
+          :hover-stay-time="120"
+          @tap="enterAsTeacher"
+        >
+          <view class="role-staff-card__icon-wrap role-staff-card__icon-wrap--teacher">
+            <image class="role-staff-card__icon" src="/static/images/role-teacher.png" mode="aspectFit" />
+          </view>
+          <view class="role-staff-card__copy">
+            <text class="role-staff-card__title">大学老师</text>
+            <text class="role-staff-card__desc">本校审核与宣传</text>
+          </view>
+          <text class="role-staff-card__arrow">›</text>
+        </view>
+
+        <view
+          class="role-staff-card"
+          hover-class="role-staff-card--hover"
+          :hover-stay-time="120"
+          @tap="enterAsAdmin"
+        >
+          <view class="role-staff-card__icon-wrap role-staff-card__icon-wrap--admin">
+            <image class="role-staff-card__icon" src="/static/images/role-admin.png" mode="aspectFit" />
+          </view>
+          <view class="role-staff-card__copy">
+            <text class="role-staff-card__title">管理员</text>
+            <text class="role-staff-card__desc">平台治理与看板</text>
+          </view>
+          <text class="role-staff-card__arrow">›</text>
+        </view>
+      </view>
+
+      <!-- 底部声明 -->
+      <view class="landing__footer">
+        <text class="landing__footer-text">高校招生宣传与校友答疑服务</text>
       </view>
     </view>
   </view>
 
   <!-- 已登录跳转期间占位，避免闪现身份选择界面 -->
   <view v-else class="splash-loading">
-    <view class="splash-loading__logo">
-      <text class="splash-loading__logo-text">🎓</text>
+    <view class="splash-loading__crest">
+      <image class="splash-loading__crest-img" src="/static/images/brand-crest.png" mode="aspectFit" />
     </view>
+    <text class="splash-loading__text">正在进入...</text>
   </view>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/store/modules/user'
+import { useAppStore } from '@/store/modules/app'
 import { goRoleHome } from '@/utils/nav'
 
 const userStore = useUserStore()
+const appStore = useAppStore()
+const { statusBarHeight } = storeToRefs(appStore)
 
 const isLoggedIn = computed(() => userStore.isLoggedIn)
 
@@ -95,6 +165,13 @@ const isLoggedIn = computed(() => userStore.isLoggedIn)
 if (isLoggedIn.value) {
   goRoleHome()
 }
+
+// 从注册/登录页按返回回到入口页时，若已产生登录态则自动跳转，防止卡死在“正在进入...”占位页
+onShow(() => {
+  if (isLoggedIn.value) {
+    goRoleHome()
+  }
+})
 
 function enterAsStudent() {
   uni.navigateTo({ url: '/pages/common/login?role=student' })
@@ -114,270 +191,420 @@ function enterAsTeacher() {
 </script>
 
 <style lang="scss" scoped>
-.splash {
+.landing {
   min-height: 100vh;
-  background: #f8fafc;
+  background: #F4F7FB;
   display: flex;
   flex-direction: column;
-  position: relative;
 
-  // 顶部区域
-  &__top {
+  &__hero {
     position: relative;
-    height: 520rpx;
     overflow: hidden;
-
-    &-bg {
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 0 0 80rpx 80rpx;
-    }
+    background: linear-gradient(155deg, #0D223D 0%, #163761 58%, #1E4D84 100%);
+    padding: 96rpx 40rpx 88rpx;
   }
 
-  // 装饰元素
-  &__deco {
+  &__hero-glow {
     position: absolute;
     border-radius: 50%;
-    background: rgba(255, 255, 255, 0.1);
+    pointer-events: none;
 
-    &--1 {
-      width: 200rpx;
-      height: 200rpx;
-      top: -60rpx;
-      left: -40rpx;
+    &--tr {
+      width: 440rpx;
+      height: 440rpx;
+      top: -140rpx;
+      right: -120rpx;
+      background: radial-gradient(circle, rgba(96, 165, 250, 0.24) 0%, rgba(96, 165, 250, 0) 70%);
     }
 
-    &--2 {
-      width: 300rpx;
-      height: 300rpx;
-      top: 80rpx;
-      right: -80rpx;
-    }
-
-    &--3 {
-      width: 120rpx;
-      height: 120rpx;
-      bottom: 40rpx;
-      left: 200rpx;
+    &--bl {
+      width: 340rpx;
+      height: 340rpx;
+      bottom: -140rpx;
+      left: -80rpx;
+      background: radial-gradient(circle, rgba(45, 212, 191, 0.16) 0%, rgba(45, 212, 191, 0) 70%);
     }
   }
 
-  // 品牌区域
-  &__brand {
+  &__hero-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: 48rpx 48rpx;
+    pointer-events: none;
+  }
+
+  &__hero-inner {
     position: relative;
     z-index: 1;
+  }
+
+  &__brand-row {
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 18rpx;
+    margin-bottom: 28rpx;
+  }
+
+  &__crest {
+    width: 84rpx;
+    height: 84rpx;
+    border-radius: 22rpx;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1rpx solid rgba(255, 255, 255, 0.22);
+    display: flex;
     align-items: center;
     justify-content: center;
-    height: 100%;
-    padding-top: 60rpx;
   }
 
-  &__logo {
-    position: relative;
-    margin-bottom: 32rpx;
-
-    &-inner {
-      width: 140rpx;
-      height: 140rpx;
-      background: rgba(255, 255, 255, 0.25);
-      border-radius: 36rpx;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      backdrop-filter: blur(20px);
-      border: 2rpx solid rgba(255, 255, 255, 0.4);
-      position: relative;
-      z-index: 1;
-    }
-
-    &-shadow {
-      position: absolute;
-      bottom: -10rpx;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 100rpx;
-      height: 20rpx;
-      background: rgba(0, 0, 0, 0.15);
-      border-radius: 50%;
-      filter: blur(10rpx);
-    }
-
-    &-icon {
-      font-size: 72rpx;
-    }
+  &__crest-img {
+    width: 52rpx;
+    height: 52rpx;
   }
 
-  &__text {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+  &__brand-badge {
+    padding: 8rpx 20rpx;
+    border-radius: 999rpx;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1rpx solid rgba(255, 255, 255, 0.16);
+
+    &-text {
+      font-size: 22rpx;
+      color: rgba(226, 238, 255, 0.92);
+      letter-spacing: 1rpx;
+    }
   }
 
   &__title {
-    font-size: 44rpx;
+    display: block;
+    font-size: 52rpx;
     font-weight: 700;
-    color: #fff;
-    letter-spacing: 6rpx;
-  }
-
-  &__divider {
-    width: 60rpx;
-    height: 4rpx;
-    background: rgba(255, 255, 255, 0.5);
-    border-radius: 2rpx;
-    margin: 16rpx 0;
+    color: #FFFFFF;
+    letter-spacing: 2rpx;
+    line-height: 1.2;
   }
 
   &__subtitle {
+    display: block;
+    margin-top: 14rpx;
     font-size: 26rpx;
-    color: rgba(255, 255, 255, 0.85);
-    letter-spacing: 8rpx;
+    color: rgba(219, 234, 254, 0.82);
+    line-height: 1.5;
   }
 
-  // 底部区域
-  &__bottom {
+  &__highlights {
+    margin-top: 38rpx;
+    padding: 22rpx 24rpx;
+    border-radius: 20rpx;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1rpx solid rgba(255, 255, 255, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  &__highlight {
     flex: 1;
-    padding: 0 40rpx;
-    margin-top: -40rpx;
-    position: relative;
-    z-index: 2;
-  }
-
-  &__welcome {
-    background: #fff;
-    border-radius: 20rpx;
-    padding: 28rpx 32rpx;
-    box-shadow: 0 8rpx 30rpx rgba(0, 0, 0, 0.08);
-    margin-bottom: 28rpx;
-
-    &-text {
-      font-size: 30rpx;
-      font-weight: 600;
-      color: #1f2937;
-      display: block;
-      text-align: center;
-    }
-  }
-
-  // 卡片网格
-  &__cards {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16rpx;
-  }
-
-  &__card {
-    background: #fff;
-    border-radius: 20rpx;
-    padding: 32rpx 20rpx;
     display: flex;
     flex-direction: column;
     align-items: center;
+    gap: 4rpx;
+  }
+
+  &__highlight-num {
+    font-size: 30rpx;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+
+  &__highlight-label {
+    font-size: 20rpx;
+    color: rgba(219, 234, 254, 0.78);
+  }
+
+  &__highlight-sep {
+    width: 1rpx;
+    height: 44rpx;
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  &__sheet {
+    flex: 1;
+    margin-top: -36rpx;
+    border-radius: 36rpx 36rpx 0 0;
+    background: #F4F7FB;
+    position: relative;
+    z-index: 2;
+    padding: 40rpx 32rpx calc(44rpx + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 22rpx;
+    padding: 0 4rpx;
+  }
+
+  &__section-title {
+    font-size: 30rpx;
+    font-weight: 700;
+    color: #0F2744;
+  }
+
+  &__section-hint {
+    font-size: 22rpx;
+    color: #8A99AE;
+  }
+
+  &__primary-list {
+    display: flex;
+    flex-direction: column;
+    gap: 20rpx;
+  }
+
+  &__staff-head {
+    display: flex;
+    align-items: center;
+    gap: 18rpx;
+    margin: 40rpx 4rpx 22rpx;
+  }
+
+  &__staff-line {
+    flex: 1;
+    height: 1rpx;
+    background: rgba(15, 39, 68, 0.08);
+  }
+
+  &__staff-label {
+    font-size: 22rpx;
+    color: #7B8BA1;
+    font-weight: 500;
+  }
+
+  &__staff-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18rpx;
+  }
+
+  &__footer {
+    margin-top: auto;
+    padding-top: 44rpx;
     text-align: center;
-    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.05);
-    border: 2rpx solid transparent;
-    transition: all 0.2s;
+  }
 
-    &--hover {
-      transform: scale(0.97);
-      box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
+  &__footer-text {
+    font-size: 22rpx;
+    color: #9AA8BC;
+  }
+}
+
+.role-hero-card {
+  background: #FFFFFF;
+  border-radius: 24rpx;
+  padding: 28rpx 24rpx 28rpx 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  border: 1rpx solid rgba(15, 39, 68, 0.07);
+  box-shadow: 0 10rpx 28rpx rgba(15, 39, 68, 0.05);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+
+  &--hover {
+    transform: scale(0.985);
+    box-shadow: 0 4rpx 14rpx rgba(15, 39, 68, 0.06);
+    border-color: rgba(37, 99, 235, 0.25);
+  }
+
+  &__icon-wrap {
+    width: 96rpx;
+    height: 96rpx;
+    border-radius: 24rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    &--student {
+      background: #EEF4FF;
+      border: 1rpx solid rgba(29, 78, 216, 0.12);
     }
 
-    &-icon-box {
-      width: 88rpx;
-      height: 88rpx;
-      border-radius: 24rpx;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 16rpx;
-
-      &--student {
-        background: linear-gradient(135deg, #ede9fe, #ddd6fe);
-      }
-
-      &--volunteer {
-        background: linear-gradient(135deg, #fef3c7, #fde68a);
-      }
-
-      &--admin {
-        background: linear-gradient(135deg, #e0e7ff, #c7d2fe);
-      }
-
-      &--teacher {
-        background: linear-gradient(135deg, #dbeafe, #bfdbfe);
-      }
-    }
-
-    &-icon {
-      font-size: 44rpx;
-    }
-
-    &-title {
-      font-size: 30rpx;
-      font-weight: 700;
-      color: #1f2937;
-      display: block;
-      margin-bottom: 6rpx;
-    }
-
-    &-desc {
-      font-size: 22rpx;
-      color: #9ca3af;
-      display: block;
+    &--volunteer {
+      background: #ECFDF5;
+      border: 1rpx solid rgba(15, 118, 110, 0.14);
     }
   }
 
-  // 底部
-  &__footer {
+  &__icon {
+    width: 52rpx;
+    height: 52rpx;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__head {
     display: flex;
-    flex-direction: row;
+    align-items: center;
+    gap: 12rpx;
+    margin-bottom: 8rpx;
+  }
+
+  &__title {
+    font-size: 32rpx;
+    font-weight: 700;
+    color: #0F2744;
+  }
+
+  &__tag {
+    font-size: 20rpx;
+    font-weight: 600;
+    padding: 4rpx 14rpx;
+    border-radius: 999rpx;
+
+    &--student {
+      color: #1D4ED8;
+      background: #E8F0FE;
+    }
+
+    &--volunteer {
+      color: #0F766E;
+      background: #DDF7F1;
+    }
+  }
+
+  &__desc {
+    display: block;
+    font-size: 23rpx;
+    color: #5F7086;
+    line-height: 1.5;
+  }
+
+  &__arrow {
+    width: 48rpx;
+    height: 48rpx;
+    border-radius: 50%;
+    background: #F4F7FB;
+    display: flex;
     align-items: center;
     justify-content: center;
-    padding: 48rpx 0 60rpx;
-    gap: 20rpx;
-
-    &-line {
-      width: 40rpx;
-      height: 2rpx;
-      background: #d1d5db;
-    }
+    flex-shrink: 0;
 
     &-text {
-      font-size: 22rpx;
-      color: #9ca3af;
+      font-size: 34rpx;
+      color: #64748B;
+      line-height: 1;
+      margin-top: -2rpx;
     }
+  }
+}
+
+.role-staff-card {
+  background: #FFFFFF;
+  border-radius: 20rpx;
+  padding: 24rpx 20rpx;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  border: 1rpx solid rgba(15, 39, 68, 0.06);
+  box-shadow: 0 6rpx 18rpx rgba(15, 39, 68, 0.035);
+  transition: transform 0.16s ease, border-color 0.16s ease;
+
+  &--hover {
+    transform: scale(0.98);
+    border-color: rgba(15, 39, 68, 0.18);
+  }
+
+  &__icon-wrap {
+    width: 68rpx;
+    height: 68rpx;
+    border-radius: 18rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    &--teacher {
+      background: #F0F4FA;
+    }
+
+    &--admin {
+      background: #F1F5F9;
+    }
+  }
+
+  &__icon {
+    width: 38rpx;
+    height: 38rpx;
+  }
+
+  &__copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    display: block;
+    font-size: 27rpx;
+    font-weight: 700;
+    color: #1E293B;
+  }
+
+  &__desc {
+    display: block;
+    margin-top: 4rpx;
+    font-size: 21rpx;
+    color: #7B8BA1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  &__arrow {
+    font-size: 30rpx;
+    color: #94A3B8;
+    flex-shrink: 0;
   }
 }
 
 // 已登录跳转占位
 .splash-loading {
   min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(155deg, #0D223D 0%, #163761 60%, #1E4D84 100%);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 24rpx;
 
-  &__logo {
-    width: 140rpx;
-    height: 140rpx;
-    background: rgba(255, 255, 255, 0.25);
-    border-radius: 36rpx;
+  &__crest {
+    width: 120rpx;
+    height: 120rpx;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 30rpx;
     display: flex;
     align-items: center;
     justify-content: center;
-    backdrop-filter: blur(20px);
-    border: 2rpx solid rgba(255, 255, 255, 0.4);
+    border: 1rpx solid rgba(255, 255, 255, 0.22);
   }
 
-  &__logo-text {
-    font-size: 72rpx;
+  &__crest-img {
+    width: 72rpx;
+    height: 72rpx;
+  }
+
+  &__text {
+    font-size: 26rpx;
+    color: rgba(219, 234, 254, 0.8);
+    letter-spacing: 2rpx;
   }
 }
 </style>

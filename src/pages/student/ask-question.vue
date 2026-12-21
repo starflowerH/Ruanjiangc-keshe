@@ -1,7 +1,7 @@
 <template>
   <view class="ask">
-    <!-- 导航栏 -->
-    <view class="ask__navbar">
+    <!-- 导航栏（适配真机状态栏高度，避免微信端 --status-bar-height 无效导致顶到状态栏下） -->
+    <view class="ask__navbar" :style="{ paddingTop: statusBarHeight + 'px', height: totalNavHeight + 'px' }">
       <view class="ask__back" @tap="goBack">
         <text class="ask__back-icon">‹</text>
       </view>
@@ -90,12 +90,18 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onUnload } from '@dcloudio/uni-app'
+import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/store/modules/user'
+import { useAppStore } from '@/store/modules/app'
+import { safeNavigateBack } from '@/utils/nav'
 import * as qaApi from '@/api/qa'
 import UniversitySearch from '@/components/UniversitySearch.vue'
 
 const userStore = useUserStore()
+const appStore = useAppStore()
+const { statusBarHeight, totalNavHeight } = storeToRefs(appStore)
+let navTimer = null
 
 const target = reactive({
   id: null,
@@ -131,12 +137,17 @@ onLoad(async (options) => {
     isForumMode.value = true
   }
 
-  // 指定志愿者提问
-  if (options.volunteerId && options.volunteerId !== 'undefined') {
-    target.id = options.volunteerId
+  // 指定志愿者提问（严格校验正整数 ID，防止非法字符串转 NaN 后变成 null 误发到公开论坛）
+  const vid = Number(options.volunteerId)
+  if (Number.isInteger(vid) && vid > 0) {
+    target.id = vid
     target.name = decodeURIComponent(options.volunteerName || '')
     target.universityName = decodeURIComponent(options.universityName || '')
   }
+})
+
+onUnload(() => {
+  if (navTimer) { clearTimeout(navTimer); navTimer = null }
 })
 
 function onUniversitySelect(university) { selectedUniversity.value = university }
@@ -150,7 +161,7 @@ function useQuickQuestion(q) {
 }
 
 function goBack() {
-  uni.navigateBack()
+  safeNavigateBack('/pages/student/home')
 }
 
 async function handleSubmit() {
@@ -188,26 +199,36 @@ async function handleSubmit() {
   uni.showLoading({ title: '提交中...' })
 
   try {
-    await qaApi.submitQuestion({
-      questionContent: content.value.trim(),
-      title: isForumMode.value ? content.value.trim().substring(0, 20) : undefined,
-      category: isForumMode.value ? selectedTag.value : undefined,
-      universityId: isForumMode.value ? selectedUniversity.value?.id : undefined,
-      targetVolunteerId: target.id || undefined
-    })
+    const payload = {
+      questionContent: content.value.trim()
+    }
+    if (isForumMode.value) {
+      payload.title = content.value.trim().substring(0, 20)
+      payload.category = selectedTag.value
+      if (selectedUniversity.value?.id) {
+        payload.universityId = selectedUniversity.value.id
+      }
+    }
+    if (target.id) {
+      payload.targetVolunteerId = Number(target.id)
+    }
+    const created = await qaApi.submitQuestion(payload)
 
     uni.hideLoading()
-    uni.showToast({ title: isForumMode.value ? '已提交审核' : '发布成功', icon: 'success' })
+    const published = created?.auditStatus === 'APPROVED' || Number(created?.isPublic) === 1
+    uni.showToast({
+      title: isForumMode.value ? (published ? '发布成功' : '已提交审核') : '提问已提交',
+      icon: 'success'
+    })
 
-    setTimeout(() => {
-      uni.navigateBack()
+    navTimer = setTimeout(() => {
+      safeNavigateBack('/pages/student/home')
     }, 1500)
   } catch (e) {
     uni.hideLoading()
+    submitting.value = false
     console.error('提交失败:', e)
     uni.showToast({ title: e.message || '提交失败，请重试', icon: 'none' })
-  } finally {
-    submitting.value = false
   }
 }
 </script>
@@ -266,7 +287,8 @@ async function handleSubmit() {
     display: flex;
     align-items: center;
     gap: 12rpx;
-    background: linear-gradient(135deg, #ede9fe, #e0e7ff);
+    background: #eaf3fc;
+    border: 1rpx solid #d3e5f8;
     border-radius: 16rpx;
     padding: 20rpx 24rpx;
     margin-bottom: 24rpx;
@@ -277,25 +299,26 @@ async function handleSubmit() {
 
     &-text {
       font-size: 24rpx;
-      color: #5B9BD5;
+      color: #2f6fa7;
     }
   }
 
   // 目标志愿者
   &__target {
     background: #fff;
+    border: 1rpx solid #e6eef6;
     border-radius: 20rpx;
     padding: 24rpx;
     display: flex;
     align-items: center;
     gap: 16rpx;
     margin-bottom: 24rpx;
-    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+    box-shadow: 0 4rpx 16rpx rgba(23, 36, 58, 0.04);
 
     &-avatar {
       width: 72rpx;
       height: 72rpx;
-      background: linear-gradient(135deg, #667eea, #764ba2);
+      background: linear-gradient(135deg, #397cba, #5b9bd5);
       border-radius: 24rpx;
       display: flex;
       align-items: center;
@@ -349,13 +372,13 @@ async function handleSubmit() {
     padding: 12rpx 24rpx;
     background: #fff;
     border-radius: 24rpx;
-    border: 2rpx solid #e5e7eb;
-    transition: all 0.3s ease;
+    border: 2rpx solid #dce7f2;
+    transition: all 0.2s ease;
 
     &--active {
-      background: linear-gradient(135deg, #667eea, #764ba2);
+      background: linear-gradient(135deg, #397cba, #5b9bd5);
       border-color: transparent;
-      box-shadow: 0 4rpx 12rpx rgba(99, 102, 241, 0.3);
+      box-shadow: 0 4rpx 12rpx rgba(57, 124, 186, 0.26);
     }
 
     &-text {
@@ -374,26 +397,28 @@ async function handleSubmit() {
   }
 
   &__input {
+    box-sizing: border-box;
     width: 100%;
     height: 88rpx;
     background: #fff;
-    border-radius: 16rpx;
+    border: 2rpx solid #d4e1ed;
+    border-radius: 14rpx;
     padding: 0 24rpx;
     font-size: 28rpx;
     color: #1f2937;
-    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
   }
 
   &__textarea {
+    box-sizing: border-box;
     width: 100%;
     height: 300rpx;
     background: #fff;
+    border: 2rpx solid #d4e1ed;
     border-radius: 16rpx;
     padding: 24rpx;
     font-size: 28rpx;
     color: #1f2937;
-    line-height: 1.6;
-    box-shadow: 0 4rpx 16rpx rgba(0, 0, 0, 0.06);
+    line-height: 1.65;
   }
 
   &__count {
@@ -440,14 +465,14 @@ async function handleSubmit() {
   // 提交按钮
   &__btn {
     width: 100%;
-    height: 96rpx;
-    background: linear-gradient(135deg, #667eea, #764ba2);
+    height: 92rpx;
+    background: linear-gradient(135deg, #397cba, #5b9bd5);
     border-radius: 16rpx;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 8rpx 24rpx rgba(99, 102, 241, 0.35);
-    margin-top: 40rpx;
+    box-shadow: 0 8rpx 20rpx rgba(57, 124, 186, 0.25);
+    margin-top: 36rpx;
 
     &--hover {
       transform: scale(0.98);

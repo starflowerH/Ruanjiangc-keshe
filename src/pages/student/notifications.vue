@@ -2,6 +2,11 @@
   <view class="notifications">
     <NavBar title="消息通知" />
 
+    <view v-if="unreadCount > 0" class="notifications__toolbar">
+      <text class="notifications__toolbar-info">{{ unreadCount }} 条未读消息</text>
+      <text class="notifications__toolbar-action" @tap="handleMarkAllRead">全部已读</text>
+    </view>
+
     <!-- 通知列表 -->
     <view class="notifications__list">
       <view
@@ -45,7 +50,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import NavBar from '@/components/NavBar.vue'
 import Empty from '@/components/Empty.vue'
@@ -56,6 +61,7 @@ import * as notificationApi from '@/api/notification'
 const userStore = useUserStore()
 const notifications = ref([])
 const loading = ref(false)
+const unreadCount = computed(() => notifications.value.filter(n => !n.isRead).length)
 
 onShow(() => {
   loadNotifications()
@@ -84,6 +90,16 @@ function getIcon(type) {
   return map[type] || '🔔'
 }
 
+async function handleMarkAllRead() {
+  try {
+    await notificationApi.markAllAsRead()
+    notifications.value.forEach(item => { item.isRead = true })
+    uni.showToast({ title: '已全部标为已读', icon: 'success' })
+  } catch (e) {
+    uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+  }
+}
+
 async function handleTap(item) {
   // 标记为已读
   if (!item.isRead) {
@@ -95,12 +111,16 @@ async function handleTap(item) {
     }
   }
 
-  // 跳转到相关详情页（志愿者收到提问通知直接进入答题页，学生进入问答详情）
-  if (item.sourceType === 'question' && item.sourceId) {
+  // 跳转到相关详情页（兼容历史大写 QUESTION；志愿者收到提问通知直接进入答题页，帖子通知进入详情页，申诉进入处罚页）
+  if ((item.sourceType === 'question' || item.sourceType === 'QUESTION') && item.sourceId) {
     const url = userStore.isVolunteer
       ? `/pages/volunteer/answer-question?id=${item.sourceId}`
-      : `/pages/common/qa-detail?id=${item.sourceId}`
+      : `/pages/student/qa-detail?id=${item.sourceId}`
     uni.navigateTo({ url })
+  } else if ((item.sourceType === 'post' || item.sourceType === 'POST') && item.sourceId) {
+    uni.navigateTo({ url: `/pages/common/qa-detail?id=${item.sourceId}` })
+  } else if (item.sourceType === 'appeal' || item.sourceType === 'APPEAL') {
+    uni.navigateTo({ url: '/pages/common/forum-penalties' })
   }
 }
 </script>
@@ -109,6 +129,24 @@ async function handleTap(item) {
 .notifications {
   min-height: 100vh;
   background: #F2F6FB;
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20rpx 28rpx 0;
+  }
+
+  &__toolbar-info {
+    font-size: 24rpx;
+    color: #64748b;
+  }
+
+  &__toolbar-action {
+    font-size: 24rpx;
+    color: #4A8BC4;
+    font-weight: 600;
+  }
 
   &__list {
     padding: 24rpx;
@@ -170,6 +208,7 @@ async function handleTap(item) {
     justify-content: space-between;
     align-items: center;
     margin-bottom: 8rpx;
+    padding-right: 24rpx;
   }
 
   &__title {
@@ -217,10 +256,10 @@ async function handleTap(item) {
 
   &__dot {
     position: absolute;
-    top: 24rpx;
-    right: 24rpx;
-    width: 16rpx;
-    height: 16rpx;
+    top: 16rpx;
+    right: 16rpx;
+    width: 14rpx;
+    height: 14rpx;
     background: #ff4d4f;
     border-radius: 50%;
   }

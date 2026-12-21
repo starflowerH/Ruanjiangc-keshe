@@ -38,4 +38,12 @@ public class PageQueryDTO {
 
     /** 大学ID筛选（管理员按大学分块查看志愿者时用） */
     private Integer universityId;
+
+    public Integer getPage() {
+        return page != null ? page : 1;
+    }
+
+    public Integer getSize() {
+        return size != null ? size : 20;
+    }
 }

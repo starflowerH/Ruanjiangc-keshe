@@ -45,13 +45,29 @@
       </view>
     </view>
 
+    <!-- 问答审核模式：帖子发布审核开关（超管） -->
+    <view class="audit-list__config" v-if="mode === 'qa' && userStore.isSuperAdmin">
+      <view class="audit-list__config-info">
+        <view class="audit-list__config-head">
+          <text class="audit-list__config-title">帖子发布审核开关</text>
+          <text :class="['audit-list__config-pill', postAuditEnabled ? 'audit-list__config-pill--on' : 'audit-list__config-pill--off']">
+            {{ postAuditEnabled ? '已开启' : '已关闭' }}
+          </text>
+        </view>
+        <text class="audit-list__config-desc">
+          {{ postAuditEnabled ? '开启：新发帖子需审核通过后公开' : '关闭：用户发帖免审核直接发布' }}
+        </text>
+      </view>
+      <switch :checked="postAuditEnabled" :disabled="togglingPostAudit" color="#397cba" @change="handleTogglePostAudit" />
+    </view>
+
     <!-- 列表 -->
     <view class="audit-list__content">
       <!-- 问答审核卡片 -->
       <view class="audit-card" v-for="item in list" :key="item.id" v-if="mode === 'qa'">
         <view class="audit-card__header">
           <text class="audit-card__name">{{ item.title || '未命名问答' }}</text>
-          <text class="audit-card__status">{{ item.category || '' }}</text>
+          <text class="audit-card__status">{{ formatCategoryLabel(item.category) }}</text>
         </view>
         <view class="audit-card__info">
           <text class="audit-card__info-item">🙋 {{ item.askerName || '匿名' }}</text>
@@ -83,6 +99,9 @@
           </view>
           <view class="audit-card__info">
             <text class="audit-card__info-item">🏷️ 队伍：{{ item.teamName || '-' }}（{{ item.teamCode || '-' }}）</text>
+            <text class="audit-card__info-item" v-if="item.applyRole === 'CAPTAIN_TRANSFER' && item.targetVolunteerName">
+              🔄 转让给：{{ item.targetVolunteerName }}
+            </text>
             <text class="audit-card__info-item">📚 {{ item.volunteerMajor || '' }} {{ item.volunteerGrade || '' }}</text>
             <text class="audit-card__info-item" v-if="item.reason">📝 理由：{{ getTeamDisplayReason(item) }}</text>
           </view>
@@ -107,7 +126,7 @@
             <text class="audit-card__info-item">📱 {{ item.phone || '未填写' }}</text>
             <text class="audit-card__info-item">🏫 {{ item.universityName || '' }}</text>
             <text class="audit-card__info-item">📚 {{ item.major || '' }} {{ item.grade || '' }}</text>
-            <text class="audit-card__info-item">🎯 目标：{{ item.targetHighSchoolName || '未选择' }}</text>
+            <text class="audit-card__info-item">🎯 目标：{{ item.highSchoolName || item.targetHighSchoolName || '未选择' }}</text>
           </view>
           <view class="audit-card__actions" v-if="item.status === 'PENDING' && canAudit">
             <view class="audit-btn audit-btn--reject" @tap="handleAudit(item.id, 'REJECTED')">
@@ -154,8 +173,11 @@
         </template>
       </view>
 
-      <view class="empty" v-if="list.length === 0">
+      <view class="empty" v-if="!loading && list.length === 0">
         <text class="empty__text">暂无数据</text>
+      </view>
+      <view class="audit-list__more" v-if="hasMore && list.length > 0" @tap="loadMore">
+        <text class="audit-list__more-text">{{ loadingMore ? '加载中...' : '加载更多' }}</text>
       </view>
     </view>
 
@@ -169,27 +191,37 @@
           </view>
         </view>
         <view class="hs-modal__body">
-          <text class="hs-modal__hint">选择该志愿者要前往宣传的高中（可多选）</text>
+          <text class="hs-modal__hint">选择该志愿者要前往宣传的高中（可多选，已选 {{ selectedHSIds.length }} 所）</text>
+          <view class="hs-modal__search">
+            <input
+              class="hs-modal__search-input"
+              v-model="hsSearchKeyword"
+              placeholder="搜索高中名称或城市..."
+            />
+            <text v-if="hsSearchKeyword" class="hs-modal__search-clear" @tap="hsSearchKeyword = ''">×</text>
+          </view>
           <view class="hs-modal__loading" v-if="hsLoading">
             <text class="hs-modal__loading-text">加载中...</text>
           </view>
-          <view v-else class="hs-checkbox-list">
-            <view
-              v-for="hs in highSchoolOptions"
-              :key="hs.id"
-              :class="['hs-checkbox-item', selectedHSIds.includes(hs.id) && 'hs-checkbox-item--checked']"
-              @tap="toggleHS(hs.id)"
-            >
-              <view :class="['hs-checkbox', selectedHSIds.includes(hs.id) && 'hs-checkbox--on']">
-                <text v-if="selectedHSIds.includes(hs.id)" class="hs-checkbox__icon">✓</text>
+          <scroll-view v-else scroll-y class="hs-modal__scroll">
+            <view class="hs-checkbox-list">
+              <view
+                v-for="hs in filteredHighSchoolOptions"
+                :key="hs.id"
+                :class="['hs-checkbox-item', selectedHSIds.includes(hs.id) && 'hs-checkbox-item--checked']"
+                @tap="toggleHS(hs.id)"
+              >
+                <view :class="['hs-checkbox', selectedHSIds.includes(hs.id) && 'hs-checkbox--on']">
+                  <text v-if="selectedHSIds.includes(hs.id)" class="hs-checkbox__icon">✓</text>
+                </view>
+                <text class="hs-checkbox-item__name">{{ hs.name }}</text>
+                <text class="hs-checkbox-item__region" v-if="hs.city">{{ hs.province }} {{ hs.city }}</text>
               </view>
-              <text class="hs-checkbox-item__name">{{ hs.name }}</text>
-              <text class="hs-checkbox-item__region" v-if="hs.city">{{ hs.province }} {{ hs.city }}</text>
+              <view class="hs-empty" v-if="filteredHighSchoolOptions.length === 0">
+                <text class="hs-empty__text">{{ hsSearchKeyword ? '未找到匹配高中' : '暂无高中数据' }}</text>
+              </view>
             </view>
-            <view class="hs-empty" v-if="highSchoolOptions.length === 0">
-              <text class="hs-empty__text">暂无高中数据</text>
-            </view>
-          </view>
+          </scroll-view>
         </view>
         <view class="hs-modal__footer">
           <view class="hs-modal-btn hs-modal-btn--cancel" @tap="closeHSModal">
@@ -206,11 +238,12 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onReachBottom } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/modules/user'
 import NavBar from '@/components/NavBar.vue'
 import * as adminApi from '@/api/admin'
 import * as universityApi from '@/api/university'
+import { formatCategoryLabel } from '@/utils/format'
 
 const userStore = useUserStore()
 
@@ -224,6 +257,13 @@ const tabs = [
 
 const currentTab = ref('PENDING')
 const list = ref([])
+const loading = ref(false)
+const loadingMore = ref(false)
+const page = ref(1)
+const pageSize = 50
+const hasMore = ref(false)
+const acting = ref(false)
+let requestSeq = 0
 // 审核模式: volunteer=志愿者报名(默认), qa=问答审核
 const mode = ref('volunteer')
 // 搜索关键词
@@ -231,6 +271,9 @@ const keyword = ref('')
 // 城市分块（暂限广东）
 const cities = ref(['ALL'])
 const currentCity = ref('ALL')
+// 帖子发布审核开关（超管）
+const postAuditEnabled = ref(true)
+const togglingPostAudit = ref(false)
 
 const canAudit = computed(() =>
   userStore.isSuperAdmin ||
@@ -260,7 +303,7 @@ async function loadCities() {
 
 function switchCity(c) {
   currentCity.value = c
-  loadList()
+  loadList(true)
 }
 
 // 支持 URL 参数指定模式和初始 tab
@@ -276,15 +319,54 @@ onLoad((options) => {
 })
 
 onShow(async () => {
-  if (mode.value !== 'qa') {
+  if (mode.value !== 'qa' && !userStore.isTeacher) {
     loadCities()
+  } else if (mode.value === 'qa' && userStore.isSuperAdmin) {
+    loadAuditConfig()
   }
-  await loadList()
+  await loadList(true)
 })
+
+onReachBottom(() => {
+  if (hasMore.value && !loading.value && !loadingMore.value) {
+    loadMore()
+  }
+})
+
+async function loadAuditConfig() {
+  try {
+    const cfg = await adminApi.getForumAuditConfig()
+    if (cfg && typeof cfg.postAuditEnabled === 'boolean') {
+      postAuditEnabled.value = cfg.postAuditEnabled
+    }
+  } catch (e) { /* keep default */ }
+}
+
+async function handleTogglePostAudit(e) {
+  if (togglingPostAudit.value) return
+  const nextVal = Boolean(e?.detail?.value)
+  const prevVal = postAuditEnabled.value
+  postAuditEnabled.value = nextVal
+  togglingPostAudit.value = true
+  try {
+    const res = await adminApi.updateForumAuditConfig(nextVal)
+    postAuditEnabled.value = res?.postAuditEnabled !== undefined ? Boolean(res.postAuditEnabled) : nextVal
+    uni.showToast({
+      title: postAuditEnabled.value ? '已开启帖子审核' : '已关闭审核，发帖将直发',
+      icon: 'none',
+      duration: 2200
+    })
+  } catch (err) {
+    postAuditEnabled.value = prevVal
+    uni.showToast({ title: err?.message || '开关更新失败', icon: 'none' })
+  } finally {
+    togglingPostAudit.value = false
+  }
+}
 
 async function switchTab(tab) {
   currentTab.value = tab
-  await loadList()
+  await loadList(true)
 }
 
 // 队伍申请角色文本
@@ -313,85 +395,135 @@ function getTeamDisplayReason(item) {
 
 // 审核队伍角色申请
 function handleTeamApplyAudit(id, action) {
+  if (acting.value) return
   const actionText = action === 'APPROVED' ? '通过' : '拒绝'
   uni.showModal({
     title: '确认审核',
     content: `确定${actionText}该队伍角色申请吗？`,
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || acting.value) return
+      acting.value = true
       try {
         uni.showLoading({ title: '审核中...' })
         await adminApi.auditTeamApplication(id, { action })
         uni.hideLoading()
         uni.showToast({ title: `已${actionText}`, icon: 'success' })
-        loadList()
+        await loadList(true)
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: e.message || '审核失败', icon: 'none' })
+      } finally {
+        acting.value = false
       }
     }
   })
 }
 
 function handleSearch() {
-  loadList()
+  loadList(true)
 }
 
 function clearSearch() {
   keyword.value = ''
-  loadList()
+  loadList(true)
 }
 
-async function loadList() {
-  uni.showLoading({ title: '加载中...' })
+function loadMore() {
+  if (!hasMore.value || loading.value || loadingMore.value) return
+  loadList(false)
+}
+
+async function loadList(reset = true) {
+  if (!reset && (loading.value || loadingMore.value)) return
+  const seq = ++requestSeq
+  const targetPage = reset ? 1 : page.value + 1
+  if (reset) {
+    loading.value = true
+    uni.showLoading({ title: '加载中...' })
+  } else {
+    loadingMore.value = true
+  }
   try {
     if (mode.value === 'qa') {
       // 问答审核模式：拉取待审核问答
-      const data = await adminApi.getPendingQA({ page: 1, size: 50 })
-      list.value = data?.records || []
-      uni.hideLoading()
+      const data = await adminApi.getPendingQA({ page: targetPage, size: pageSize })
+      if (seq !== requestSeq) return
+      const records = data?.records || []
+      list.value = reset ? records : [...list.value, ...records]
+      page.value = targetPage
+      const totalCount = Number(data?.total ?? list.value.length)
+      hasMore.value = records.length > 0 && list.value.length < totalCount
       return
     }
-    const params = { page: 1, size: 50 }
+    const params = { page: targetPage, size: pageSize }
     if (currentTab.value) {
       params.status = currentTab.value
     }
     if (currentCity.value !== 'ALL') {
       params.city = currentCity.value
     }
-    if (keyword.value.trim()) {
-      params.keyword = keyword.value.trim()
+    const kw = keyword.value.trim()
+    if (kw) {
+      params.keyword = kw
     }
 
     const data = userStore.isTeacher
       ? await adminApi.getTeacherVolunteerList(params)
       : await adminApi.getVolunteerList(params)
+    if (seq !== requestSeq) return
 
     // 统一标记志愿者类型并过滤空项，避免渲染时访问 undefined._type
-    list.value = (data?.records || []).filter(Boolean).map(item => ({ ...item, _type: 'volunteer' }))
+    const volRecords = (data?.records || []).filter(Boolean).map(item => ({ ...item, _type: 'volunteer' }))
+    const totalVol = Number(data?.total ?? volRecords.length)
 
-    // 待审核 tab + 超级管理员：合并队伍角色申请（队长申请/转让）
-    if (currentTab.value === 'PENDING' && userStore.isSuperAdmin) {
+    if (!reset) {
+      list.value = [...list.value, ...volRecords]
+      page.value = targetPage
+      const loadedVolCount = list.value.filter(i => i._type === 'volunteer').length
+      hasMore.value = volRecords.length > 0 && loadedVolCount < totalVol
+      return
+    }
+
+    let merged = volRecords
+    // 待审核 tab + 超级管理员 + 未按城市筛选时：合并队伍角色申请（队长申请/转让）
+    if (currentTab.value === 'PENDING' && userStore.isSuperAdmin && currentCity.value === 'ALL') {
       try {
         const apps = await adminApi.getTeamApplications()
+        if (seq !== requestSeq) return
         const appsArr = Array.isArray(apps) ? apps : (apps?.records || [])
-        const teamApplies = appsArr.filter(Boolean).map(app => ({
+        const kwLower = kw.toLowerCase()
+        const teamApplies = appsArr.filter(Boolean).filter(app => {
+          if (!kwLower) return true
+          return [app.volunteerName, app.teamName, app.teamCode, app.targetVolunteerName]
+            .some(v => String(v || '').toLowerCase().includes(kwLower))
+        }).map(app => ({
           ...app,
           _type: 'teamApply',
           _roleText: getTeamRoleText(app.applyRole),
           _roleClass: getTeamRoleClass(app.applyRole)
         }))
         // 队伍申请合并到列表，队伍申请排在前面便于优先处理
-        list.value = [...teamApplies, ...list.value]
+        merged = [...teamApplies, ...volRecords]
       } catch (e) {
         console.error('加载队伍申请失败:', e)
       }
     }
+    list.value = merged
+    page.value = targetPage
+    hasMore.value = volRecords.length > 0 && volRecords.length < totalVol
   } catch (e) {
-    console.error('加载列表失败:', e)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    if (seq === requestSeq) {
+      console.error('加载列表失败:', e)
+      uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    }
   } finally {
-    uni.hideLoading()
+    if (reset) {
+      uni.hideLoading()
+    }
+    if (seq === requestSeq) {
+      loading.value = false
+      loadingMore.value = false
+    }
   }
 }
 
@@ -411,11 +543,23 @@ const showHSModal = ref(false)
 const currentVolunteer = ref(null)
 const selectedHSIds = ref([])
 const highSchoolOptions = ref([])
+const hsSearchKeyword = ref('')
 const hsLoading = ref(false)
+
+const filteredHighSchoolOptions = computed(() => {
+  const kw = hsSearchKeyword.value.trim().toLowerCase()
+  if (!kw) return highSchoolOptions.value
+  return highSchoolOptions.value.filter(hs =>
+    String(hs.name || '').toLowerCase().includes(kw) ||
+    String(hs.city || '').toLowerCase().includes(kw) ||
+    String(hs.province || '').toLowerCase().includes(kw)
+  )
+})
 
 async function openHighSchoolModal(item) {
   currentVolunteer.value = item
   selectedHSIds.value = []
+  hsSearchKeyword.value = ''
   showHSModal.value = true
   hsLoading.value = true
 
@@ -442,6 +586,7 @@ function closeHSModal() {
   showHSModal.value = false
   currentVolunteer.value = null
   selectedHSIds.value = []
+  hsSearchKeyword.value = ''
 }
 
 function toggleHS(id) {
@@ -454,7 +599,8 @@ function toggleHS(id) {
 }
 
 async function saveHighSchools() {
-  if (!currentVolunteer.value) return
+  if (!currentVolunteer.value || acting.value) return
+  acting.value = true
   uni.showLoading({ title: '保存中...' })
   try {
     await adminApi.assignVolunteerHighSchools(
@@ -465,30 +611,36 @@ async function saveHighSchools() {
     uni.hideLoading()
     uni.showToast({ title: '高中分配已更新', icon: 'success' })
     closeHSModal()
-    await loadList()
+    await loadList(true)
   } catch (e) {
     uni.hideLoading()
     console.error('保存高中分配失败:', e)
     uni.showToast({ title: '保存失败: ' + (e.message || '请重试'), icon: 'none' })
+  } finally {
+    acting.value = false
   }
 }
 
 async function handleAudit(id, status) {
+  if (acting.value) return
   const action = status === 'APPROVED' ? '通过' : '拒绝'
   uni.showModal({
     title: '确认操作',
     content: `确定要${action}该报名吗？`,
     success: async (res) => {
-      if (res.confirm) {
+      if (res.confirm && !acting.value) {
+        acting.value = true
         uni.showLoading({ title: '处理中...' })
         try {
           await adminApi.auditVolunteer({ id, status }, userStore.isTeacher)
           uni.hideLoading()
           uni.showToast({ title: `${action}成功`, icon: 'success' })
-          await loadList()
+          await loadList(true)
         } catch (e) {
           uni.hideLoading()
-          uni.showToast({ title: `${action}失败`, icon: 'none' })
+          uni.showToast({ title: e.message || `${action}失败`, icon: 'none' })
+        } finally {
+          acting.value = false
         }
       }
     }
@@ -496,44 +648,57 @@ async function handleAudit(id, status) {
 }
 
 function manageForumModerator(item) {
+  if (acting.value) return
   const granted = !!item.forumModeratorGranted
-  // 按当前状态生成选项：未授权→授权为主；已授权→撤销为主
-  const itemList = granted ? ['撤销审核权限', '取消'] : ['授权为本校审核员', '取消']
+  // 微信原生 actionSheet 自带底部取消按钮，无需重复塞入「取消」选项
+  const itemList = granted ? ['撤销审核权限'] : ['授权为本校审核员']
   uni.showActionSheet({
     title: granted ? '当前已是本校审核员' : '当前未授权审核权限',
     itemList,
     success: async (res) => {
-      if (res.tapIndex === 1) return // 取消
+      if (res.tapIndex !== 0 || acting.value) return
+      acting.value = true
       const active = !granted
       try {
         await adminApi.setForumModerator(item.id, active, userStore.isTeacher)
         uni.showToast({ title: active ? '授权成功' : '已撤销权限', icon: 'success' })
-        await loadList()
-      } catch (e) { uni.showToast({ title: e.message || '操作失败', icon: 'none' }) }
+        await loadList(true)
+      } catch (e) {
+        uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+      } finally {
+        acting.value = false
+      }
     }
   })
 }
 
 function managePromotionManager(item) {
+  if (acting.value) return
   const granted = !!item.promotionManagerGranted
-  const itemList = granted ? ['撤销宣传资料权限', '取消'] : ['授权管理本校宣传资料', '取消']
+  const itemList = granted ? ['撤销宣传资料权限'] : ['授权管理本校宣传资料']
   uni.showActionSheet({
     title: granted ? '当前已是宣传资料管理员' : '当前未授权宣传权限',
     itemList,
     success: async (res) => {
-      if (res.tapIndex === 1) return // 取消
+      if (res.tapIndex !== 0 || acting.value) return
+      acting.value = true
       const active = !granted
       try {
         await adminApi.setPromotionManager(item.id, active, userStore.isTeacher)
         uni.showToast({ title: active ? '授权成功' : '已撤销权限', icon: 'success' })
-        await loadList()
-      } catch (e) { uni.showToast({ title: e.message || '操作失败', icon: 'none' }) }
+        await loadList(true)
+      } catch (e) {
+        uni.showToast({ title: e.message || '操作失败', icon: 'none' })
+      } finally {
+        acting.value = false
+      }
     }
   })
 }
 
 // ========== 取消资格 / 撤销取消 ==========
 function handleCancel(item) {
+  if (acting.value) return
   const modalContent = '确认取消「' + item.name + '」的志愿者资格吗？\n取消后将移出其所在队伍，且无法再回答新问题。'
   uni.showModal({
     title: '取消资格',
@@ -543,7 +708,8 @@ function handleCancel(item) {
     confirmText: '确认取消',
     cancelText: '再想想',
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || acting.value) return
+      acting.value = true
       uni.showLoading({ title: '处理中...' })
       try {
         // 兼容不同平台的输入回传：仅在确实输入了内容时作为取消原因提交
@@ -552,32 +718,38 @@ function handleCancel(item) {
         await adminApi.cancelVolunteer(item.id, reason, userStore.isTeacher)
         uni.hideLoading()
         uni.showToast({ title: '已取消资格', icon: 'success' })
-        await loadList()
+        await loadList(true)
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: '操作失败：' + (e.message || '请重试'), icon: 'none' })
+      } finally {
+        acting.value = false
       }
     }
   })
 }
 
 function handleUndoCancel(item) {
+  if (acting.value) return
   uni.showModal({
     title: '撤销取消',
     content: '确认恢复「' + item.name + '」的志愿者资格吗？',
     confirmText: '确认恢复',
     cancelText: '再想想',
     success: async (res) => {
-      if (!res.confirm) return
+      if (!res.confirm || acting.value) return
+      acting.value = true
       uni.showLoading({ title: '处理中...' })
       try {
         await adminApi.undoCancelVolunteer(item.id, userStore.isTeacher)
         uni.hideLoading()
         uni.showToast({ title: '已恢复资格', icon: 'success' })
-        await loadList()
+        await loadList(true)
       } catch (e) {
         uni.hideLoading()
         uni.showToast({ title: '操作失败：' + (e.message || '请重试'), icon: 'none' })
+      } finally {
+        acting.value = false
       }
     }
   })
@@ -585,21 +757,25 @@ function handleUndoCancel(item) {
 
 // ========== 问答审核 ==========
 async function handleQaAudit(id, status) {
+  if (acting.value) return
   const action = status === 'APPROVED' ? '通过' : '拒绝'
   uni.showModal({
     title: '确认操作',
     content: `确定要${action}该问答吗？`,
     success: async (res) => {
-      if (res.confirm) {
+      if (res.confirm && !acting.value) {
+        acting.value = true
         uni.showLoading({ title: '处理中...' })
         try {
           await adminApi.auditQA({ id, status })
           uni.hideLoading()
           uni.showToast({ title: `${action}成功`, icon: 'success' })
-          await loadList()
+          await loadList(true)
         } catch (e) {
           uni.hideLoading()
-          uni.showToast({ title: `${action}失败`, icon: 'none' })
+          uni.showToast({ title: e.message || `${action}失败`, icon: 'none' })
+        } finally {
+          acting.value = false
         }
       }
     }
@@ -632,7 +808,8 @@ async function handleQaAudit(id, status) {
     &-bar {
       display: flex;
       align-items: center;
-      background: #F2F6FB;
+      background: #F6F9FC;
+      border: 2rpx solid #dce7f2;
       border-radius: 999rpx;
       padding: 14rpx 24rpx;
     }
@@ -661,6 +838,32 @@ async function handleQaAudit(id, status) {
     background: #fff;
     padding: 16rpx 24rpx;
     gap: 16rpx;
+  }
+
+  &__config {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16rpx;
+    margin: 20rpx 24rpx 0;
+    padding: 22rpx 24rpx;
+    background: #fff;
+    border: 1rpx solid #e3edf7;
+    border-radius: 16rpx;
+    box-shadow: 0 4rpx 14rpx rgba(23, 36, 58, 0.04);
+
+    &-info { flex: 1; min-width: 0; }
+    &-head { display: flex; align-items: center; gap: 12rpx; }
+    &-title { font-size: 28rpx; font-weight: 700; color: #17243a; }
+    &-pill {
+      padding: 4rpx 14rpx;
+      border-radius: 999rpx;
+      font-size: 20rpx;
+      font-weight: 600;
+      &--on { color: #2773b8; background: #e6f2fc; }
+      &--off { color: #15803d; background: #e7f8ed; }
+    }
+    &-desc { display: block; margin-top: 8rpx; font-size: 22rpx; color: #64748b; line-height: 1.45; }
   }
 
   &__content {
@@ -845,12 +1048,23 @@ async function handleQaAudit(id, status) {
   }
 }
 
+.audit-list__more {
+  padding: 24rpx 0 8rpx;
+  text-align: center;
+
+  &-text {
+    font-size: 26rpx;
+    color: #4A8BC4;
+  }
+}
+
 // 高中管理按钮
 .audit-card__hs-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 16rpx;
+  gap: 12rpx;
   padding-top: 16rpx;
   border-top: 2rpx solid #f0f2f5;
   margin-top: 8rpx;
@@ -921,11 +1135,13 @@ async function handleQaAudit(id, status) {
 
 .hs-modal {
   width: 100%;
-  max-height: 70vh;
+  height: 75vh;
+  max-height: 75vh;
   background: #fff;
   border-radius: 32rpx 32rpx 0 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 
   &__header {
     display: flex;
@@ -933,6 +1149,7 @@ async function handleQaAudit(id, status) {
     align-items: center;
     padding: 32rpx 32rpx 20rpx;
     border-bottom: 2rpx solid #f0f2f5;
+    flex-shrink: 0;
   }
 
   &__title {
@@ -954,15 +1171,49 @@ async function handleQaAudit(id, status) {
 
   &__body {
     flex: 1;
-    overflow-y: auto;
-    padding: 24rpx 32rpx;
+    height: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 20rpx 32rpx;
+  }
+
+  &__search {
+    display: flex;
+    align-items: center;
+    background: #f6f9fc;
+    border: 2rpx solid #dce7f2;
+    border-radius: 14rpx;
+    padding: 0 20rpx;
+    height: 72rpx;
+    margin-bottom: 16rpx;
+    flex-shrink: 0;
+
+    &-input {
+      flex: 1;
+      font-size: 26rpx;
+      color: #2d3748;
+    }
+
+    &-clear {
+      font-size: 32rpx;
+      color: #94a3b8;
+      padding: 0 8rpx;
+    }
+  }
+
+  &__scroll {
+    flex: 1;
+    height: 0;
+    min-height: 0;
   }
 
   &__hint {
     font-size: 24rpx;
     color: #a0aec0;
     display: block;
-    margin-bottom: 20rpx;
+    margin-bottom: 14rpx;
+    flex-shrink: 0;
   }
 
   &__loading {
@@ -989,13 +1240,13 @@ async function handleQaAudit(id, status) {
 
   &--cancel {
     background: #f0f2f5;
-    &-text { color: #718096; }
+    .hs-modal-btn__text { color: #718096; }
   }
 
   &--save {
     background: linear-gradient(135deg, #4A8BC4, #3182ce);
     box-shadow: 0 6rpx 18rpx rgba(43, 108, 176, 0.25);
-    &-text { color: #fff; }
+    .hs-modal-btn__text { color: #fff; }
   }
 
   &__text {

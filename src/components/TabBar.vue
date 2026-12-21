@@ -80,13 +80,17 @@ const volunteerTabs = [
 ]
 
 const tabs = computed(() => {
+  if (props.currentPath && props.currentPath.startsWith('/pages/student/')) return studentTabs
   if (userStore.isVolunteer || userStore.isAdmin) return volunteerTabs
   return studentTabs
 })
 
 function switchTab(tab) {
   if (props.currentPath === tab.path) return
-  uni.redirectTo({ url: tab.path })
+  uni.redirectTo({
+    url: tab.path,
+    fail: () => uni.reLaunch({ url: tab.path, fail: () => {} })
+  })
 }
 </script>
 

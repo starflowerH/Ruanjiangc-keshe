@@ -25,13 +25,20 @@ public class UniversityController {
     private final UniversityMapper universityMapper;
     private final UniversityScoreLineMapper scoreLineMapper;
 
+    /** 参与位次比较的批次：本科批 */
+    private static final String BATCH_UNDERGRADUATE = "本科批";
+
     /**
-     * 获取高校列表
+     * 获取高校列表。
      *
-     * 排序规则（按知名度/分数线）：
-     *   取每所大学最近一个年份中最低位次（min_section，数字越小=排名越靠前=越知名），
-     *   升序排列；无分数线数据的学校排在最后（按创建时间倒序兜底）。
-     *   效果：本科批学校自然排在专科批之前，同层次内按录取分/位次体现知名度。
+     * 排序规则（按办学层次 + 录取位次）：
+     *   1) 先按办学层次分层：本科在前、专科在后（level 字段）；
+     *   2) 同层次内，按【本科批】在【最近年份】的最低位次升序
+     *      （min_section > 0，数字越小=排名越靠前=越知名）；
+     *   3) 无本科批数据的学校，在同层次内置后，再按创建时间倒序 + ID 升序兜底。
+     *
+     * 注意：位次只在【同一批次】内可比。本科提前批与专科批的位次区间存在大量重叠，
+     *       跨批次直接比较会得出错误结论（如专科提前批排到本科批前面），因此只取【本科批】参与位次比较。
      */
     @GetMapping("/list")
     public Result<List<University>> list() {
@@ -43,28 +50,36 @@ public class UniversityController {
                 new LambdaQueryWrapper<UniversityScoreLine>()
         );
 
-        // 每所大学最近出现的年份
+        // 每所大学【本科批】最近出现的有效年份（忽略 min_section <= 0 的异常占位数据）
         Map<Integer, Integer> latestYear = new HashMap<>();
         for (UniversityScoreLine line : lines) {
             if (line.getUniversityId() == null || line.getYear() == null) continue;
+            if (!BATCH_UNDERGRADUATE.equals(line.getLocalBatch())) continue;
+            if (line.getMinSection() == null || line.getMinSection() <= 0) continue;
             latestYear.merge(line.getUniversityId(), line.getYear(), Math::max);
         }
 
-        // 最近年份内的最低位次（排名越靠前数字越小）
+        // 最近年份内【本科批】的最低位次（排名越靠前数字越小）
         Map<Integer, Integer> bestSection = new HashMap<>();
         for (UniversityScoreLine line : lines) {
             if (line.getUniversityId() == null || line.getYear() == null) continue;
+            if (!BATCH_UNDERGRADUATE.equals(line.getLocalBatch())) continue;
             Integer uid = line.getUniversityId();
             if (line.getYear().intValue() != latestYear.getOrDefault(uid, -1)) continue;
-            if (line.getMinSection() == null) continue;
+            if (line.getMinSection() == null || line.getMinSection() <= 0) continue;
             bestSection.merge(uid, line.getMinSection(), Math::min);
         }
 
         Comparator<University> byReputation = (a, b) -> {
+            // 1) 办学层次优先：本科在前、专科在后
+            int levelCmp = Integer.compare(levelOrder(a.getLevel()), levelOrder(b.getLevel()));
+            if (levelCmp != 0) return levelCmp;
+
+            // 2) 同层次内按本科批位次升序
             Integer sa = bestSection.get(a.getId());
             Integer sb = bestSection.get(b.getId());
             if (sa == null && sb == null) return byCreatedDesc(a, b);
-            if (sa == null) return 1; // 无分数线数据排最后
+            if (sa == null) return 1; // 无本科批位次数据排后面
             if (sb == null) return -1;
             int cmp = Integer.compare(sa, sb);
             if (cmp != 0) return cmp;
@@ -75,10 +90,21 @@ public class UniversityController {
         return Result.ok(list);
     }
 
-    /** 创建时间倒序（更新/新建的学校更靠前） */
+    /** 办学层次排序权重：本科=0，专科=1，其余=2 */
+    private static int levelOrder(String level) {
+        if (level == null) return 2;
+        if (level.contains("本科")) return 0;
+        if (level.contains("专科")) return 1;
+        return 2;
+    }
+
+    /** 创建时间倒序（null 稳定排后，符合 TimSort 传递性契约，ID 升序兜底） */
     private int byCreatedDesc(University a, University b) {
-        if (a.getCreatedAt() == null || b.getCreatedAt() == null) return 0;
-        return b.getCreatedAt().compareTo(a.getCreatedAt());
+        int timeCmp = Comparator.nullsLast(Comparator.<java.time.LocalDateTime>reverseOrder())
+                .compare(a.getCreatedAt(), b.getCreatedAt());
+        if (timeCmp != 0) return timeCmp;
+        return Comparator.nullsLast(Comparator.<Integer>naturalOrder())
+                .compare(a.getId(), b.getId());
     }
 
     /**

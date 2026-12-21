@@ -14,6 +14,9 @@ public class QAVO {
     /** 问答记录ID */
     private Integer id;
 
+    /** 指定目标志愿者ID（非空表示一对一私密提问，null 表示公开论坛帖） */
+    private Integer targetVolunteerId;
+
     /** 帖子标题（论坛模式） */
     private String title;
 

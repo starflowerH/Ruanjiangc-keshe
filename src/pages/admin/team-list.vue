@@ -30,8 +30,10 @@
           v-model="keyword"
           placeholder="搜索队伍名称 / 队伍编号 / 高中"
           confirm-type="search"
+          @input="applyFilter"
           @confirm="onSearch"
         />
+        <text v-if="keyword" class="team-list__search-clear" @tap="clearSearch">×</text>
       </view>
 
       <!-- 统计 -->
@@ -114,7 +116,10 @@ import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import NavBar from '@/components/NavBar.vue'
 import { getAllTeams, getHighSchoolList } from '@/api/admin'
+import { useUserStore } from '@/store/modules/user'
+import { safeReLaunch } from '@/utils/nav'
 
+const userStore = useUserStore()
 const loading = ref(false)
 const teams = ref([])
 const allTeams = ref([])
@@ -124,6 +129,10 @@ const highSchoolList = ref([])
 const currentHighSchoolId = ref(null)
 
 onShow(() => {
+  if (!userStore.isLoggedIn || !userStore.isAdmin) {
+    safeReLaunch('/pages/common/login?role=admin')
+    return
+  }
   loadHighSchools()
   loadTeams()
 })
@@ -165,9 +174,12 @@ function applyFilter() {
   const selected = highSchoolList.value.find(h => h.id === currentHighSchoolId.value)
   const selectedName = selected ? selected.name : null
   teams.value = allTeams.value.filter(t => {
-    // 高中筛选（按 id 对应的高中名称匹配）
-    if (currentHighSchoolId.value !== null && (t.highSchoolName || '') !== selectedName) {
-      return false
+    // 高中筛选：优先按 highSchoolId 精确匹配，缺失时再回退高中名称匹配
+    if (currentHighSchoolId.value !== null) {
+      const matched = t.highSchoolId != null
+        ? Number(t.highSchoolId) === Number(currentHighSchoolId.value)
+        : (t.highSchoolName || '') === selectedName
+      if (!matched) return false
     }
     // 关键词搜索
     if (!kw) return true
@@ -179,6 +191,11 @@ function applyFilter() {
 }
 
 function onSearch() {
+  applyFilter()
+}
+
+function clearSearch() {
+  keyword.value = ''
   applyFilter()
 }
 
@@ -239,6 +256,8 @@ function toggleExpand(id) {
   }
 
   &__search {
+    display: flex;
+    align-items: center;
     background: #fff;
     border-radius: 20rpx;
     padding: 8rpx 24rpx;
@@ -247,9 +266,16 @@ function toggleExpand(id) {
   }
 
   &__search-input {
+    flex: 1;
     height: 76rpx;
     font-size: 28rpx;
     color: #33445c;
+  }
+
+  &__search-clear {
+    font-size: 34rpx;
+    color: #94a3b8;
+    padding: 0 8rpx;
   }
 
   &__stat {

@@ -20,11 +20,11 @@ spring:
   application:
     name: mini-program
 
-  # ---- 图片/文件上传大小限制（与 UploadController.MAX_FILE_SIZE 一致） ----
+  # ---- 图片/文件上传大小限制（单文件2MB，请求体放宽至4MB以容纳multipart边界与表单头） ----
   servlet:
     multipart:
       max-file-size: 2MB
-      max-request-size: 2MB
+      max-request-size: 4MB
 
   # ---- 数据库配置 ----
   datasource:

@@ -27,6 +27,11 @@ public class ForumModerationController {
     private final ForumModerationService moderationService;
     private final TeacherPermissionService teacherPermissionService;
 
+    @GetMapping("/audit-config")
+    public Result<Map<String, Object>> auditConfig() {
+        return Result.ok(Map.of("postAuditEnabled", moderationService.isForumPostAuditEnabled()));
+    }
+
     @PostMapping("/reports")
     public Result<ForumReport> report(@RequestAttribute(value = "relatedId", required = false) Integer userId,
                                       @RequestAttribute(value = "relatedType", required = false) String userType,
@@ -63,6 +68,9 @@ public class ForumModerationController {
             @RequestAttribute(value = "userType", required = false) String userType,
             @RequestAttribute(value = "requesterRole", required = false) String role,
             @RequestAttribute(value = "relatedType", required = false) String relatedType) {
+        if ("admin".equals(userType) && "SUPER_ADMIN".equals(role)) {
+            return Result.ok(Map.of("moderator", true));
+        }
         if ("admin".equals(userType) && "TEACHER".equals(role)) {
             return Result.ok(Map.of("moderator",
                     teacherPermissionService.hasAny(reviewerId, TeacherPermissions.FORUM_MODERATION)));

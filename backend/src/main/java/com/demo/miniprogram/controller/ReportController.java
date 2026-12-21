@@ -107,16 +107,21 @@ public class ReportController {
     /** 限流判断：窗口内超过 MAX_REPORTS_PER_WINDOW 则返回 true */
     private boolean isRateLimited(String ip) {
         long now = System.currentTimeMillis();
-        long[] entry = rateLimits.get(ip);
-        if (entry == null || now - entry[0] >= RATE_WINDOW_MS) {
-            // 新窗口（原子写入或覆盖过期条目）
-            rateLimits.put(ip, new long[]{now, 1});
-            return false;
+        if (rateLimits.size() > 2000) {
+            rateLimits.entrySet().removeIf(e -> now - e.getValue()[0] >= RATE_WINDOW_MS);
         }
-        if (entry[1] >= MAX_REPORTS_PER_WINDOW) {
-            return true;
-        }
-        entry[1]++;
-        return false;
+        boolean[] limited = { false };
+        rateLimits.compute(ip, (k, entry) -> {
+            if (entry == null || now - entry[0] >= RATE_WINDOW_MS) {
+                return new long[]{now, 1};
+            }
+            if (entry[1] >= MAX_REPORTS_PER_WINDOW) {
+                limited[0] = true;
+                return entry;
+            }
+            entry[1]++;
+            return entry;
+        });
+        return limited[0];
     }
 }

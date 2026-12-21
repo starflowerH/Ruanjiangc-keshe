@@ -30,8 +30,10 @@
           v-model="keyword"
           placeholder="搜索姓名 / 昵称 / 手机号"
           confirm-type="search"
+          @input="onKeywordInput"
           @confirm="onSearch"
         />
+        <text v-if="keyword" class="student-list__search-clear" @tap="clearSearch">×</text>
       </view>
 
       <!-- 统计 -->
@@ -39,8 +41,8 @@
         <text class="student-list__stat-text">共 {{ total }} 名高中生</text>
       </view>
 
-      <!-- 加载中 -->
-      <view class="student-list__loading" v-if="loading">
+      <!-- 加载中（仅首屏或重置时展示，避免翻页跳动） -->
+      <view class="student-list__loading" v-if="loading && list.length === 0">
         <text class="student-list__loading-text">加载中...</text>
       </view>
 
@@ -53,10 +55,11 @@
       <view class="student-list__card" v-for="item in list" :key="item.id">
         <view class="student-list__avatar">
           <image
-            v-if="item.avatarUrl"
+            v-if="item.avatarUrl && !brokenAvatars[item.id]"
             class="student-list__avatar-img"
-            :src="item.avatarUrl"
+            :src="resolveAssetUrl(item.avatarUrl)"
             mode="aspectFill"
+            @error="markAvatarBroken(item.id)"
           />
           <text v-else class="student-list__avatar-text">{{ (item.name || '?')[0] }}</text>
         </view>
@@ -77,7 +80,7 @@
 
       <!-- 加载更多 -->
       <view class="student-list__more" v-if="hasMore">
-        <text class="student-list__more-text" @tap="loadMore">加载更多</text>
+        <text class="student-list__more-text" @tap="loadMore">{{ loading ? '加载中...' : '加载更多' }}</text>
       </view>
     </view>
   </view>
@@ -85,10 +88,14 @@
 
 <script setup>
 import { ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShow, onReachBottom } from '@dcloudio/uni-app'
 import NavBar from '@/components/NavBar.vue'
 import { getStudentList, getHighSchoolList } from '@/api/admin'
+import { resolveAssetUrl } from '@/utils/format'
+import { useUserStore } from '@/store/modules/user'
+import { safeReLaunch } from '@/utils/nav'
 
+const userStore = useUserStore()
 const loading = ref(false)
 const list = ref([])
 const keyword = ref('')
@@ -98,11 +105,27 @@ const total = ref(0)
 const hasMore = ref(false)
 const highSchools = ref([])
 const currentHighSchoolId = ref(null)
+const brokenAvatars = ref({})
+let requestSeq = 0
+
+function markAvatarBroken(id) {
+  brokenAvatars.value = { ...brokenAvatars.value, [id]: true }
+}
 
 onShow(() => {
+  if (!userStore.isLoggedIn || !userStore.isAdmin) {
+    safeReLaunch('/pages/common/login?role=admin')
+    return
+  }
   loadHighSchools()
   page.value = 1
   loadStudents(true)
+})
+
+onReachBottom(() => {
+  if (hasMore.value && !loading.value) {
+    loadMore()
+  }
 })
 
 // 加载高中列表（用于导航按钮）
@@ -123,10 +146,12 @@ function selectHighSchool(id) {
 }
 
 async function loadStudents(reset) {
-  if (loading.value) return
+  if (!reset && loading.value) return
   loading.value = true
+  const seq = ++requestSeq
+  const targetPage = reset ? 1 : page.value + 1
   try {
-    const params = { page: page.value, size }
+    const params = { page: targetPage, size }
     if (currentHighSchoolId.value !== null) {
       params.highSchoolId = currentHighSchoolId.value
     }
@@ -134,6 +159,7 @@ async function loadStudents(reset) {
       params.keyword = keyword.value.trim()
     }
     const res = await getStudentList(params)
+    if (seq !== requestSeq) return
     const records = res?.records || []
     total.value = res?.total || 0
     if (reset) {
@@ -141,11 +167,16 @@ async function loadStudents(reset) {
     } else {
       list.value = [...list.value, ...records]
     }
+    page.value = targetPage
     hasMore.value = list.value.length < total.value
   } catch (e) {
-    uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    if (seq === requestSeq) {
+      uni.showToast({ title: e.message || '加载失败', icon: 'none' })
+    }
   } finally {
-    loading.value = false
+    if (seq === requestSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -154,8 +185,21 @@ function onSearch() {
   loadStudents(true)
 }
 
+function onKeywordInput(e) {
+  const val = String(e?.detail?.value ?? keyword.value ?? '')
+  if (!val.trim()) {
+    page.value = 1
+    loadStudents(true)
+  }
+}
+
+function clearSearch() {
+  keyword.value = ''
+  page.value = 1
+  loadStudents(true)
+}
+
 function loadMore() {
-  page.value += 1
   loadStudents(false)
 }
 
@@ -213,6 +257,8 @@ function formatTime(t) {
   }
 
   &__search {
+    display: flex;
+    align-items: center;
     background: #fff;
     border-radius: 20rpx;
     padding: 8rpx 24rpx;
@@ -221,9 +267,16 @@ function formatTime(t) {
   }
 
   &__search-input {
+    flex: 1;
     height: 76rpx;
     font-size: 28rpx;
     color: #33445c;
+  }
+
+  &__search-clear {
+    font-size: 34rpx;
+    color: #94a3b8;
+    padding: 0 8rpx;
   }
 
   &__stat {

@@ -31,6 +31,8 @@ public class ProfileService {
     private final TeamMemberMapper teamMemberMapper;
     private final PromoTeamMapper promoTeamMapper;
     private final TeamOverrideMapper teamOverrideMapper;
+    private final ForumModeratorGrantMapper forumModeratorGrantMapper;
+    private final PromotionManagerGrantMapper promotionManagerGrantMapper;
 
     /**
      * 获取个人资料（按角色返回不同字段）
@@ -54,6 +56,7 @@ public class ProfileService {
                     new LambdaQueryWrapper<Volunteer>()
                             .eq(Volunteer::getOpenid, openid)
                             .orderByDesc(Volunteer::getCreatedAt)
+                            .orderByDesc(Volunteer::getId)
                             .last("LIMIT 1")
             );
             profile.put("volunteerStatus", latestVolunteer == null || latestVolunteer.getStatus() == null
@@ -93,7 +96,9 @@ public class ProfileService {
                 profile.put("role", "student");
                 profile.put("nickname", identityNickname(student.getNickname(), student.getName()));
                 profile.put("name", student.getName());
-                profile.put("avatarUrl", student.getAvatarUrl());
+                if (student.getAvatarUrl() != null && !student.getAvatarUrl().isBlank()) {
+                    profile.put("avatarUrl", student.getAvatarUrl());
+                }
                 profile.put("phone", student.getPhone());
                 profile.put("highSchoolId", student.getHighSchoolId());
                 HighSchool highSchool = highSchoolMapper.selectById(student.getHighSchoolId());
@@ -138,27 +143,30 @@ public class ProfileService {
             if (volunteer != null) {
                 role = "volunteer";
                 boolean changed = false;
-                if (updates.containsKey("nickname")) {
-                    volunteer.setName((String) updates.get("nickname"));
+                // 优先采用明确填写的真实姓名 name，避免前端同时传 nickname 与 name 时静默丢弃姓名修改
+                String incomingName = asNonBlankString(updates.get("name"));
+                String incomingNickname = asNonBlankString(updates.get("nickname"));
+                if (incomingName != null) {
+                    volunteer.setName(incomingName);
                     changed = true;
-                } else if (updates.containsKey("name")) {
-                    volunteer.setName((String) updates.get("name"));
+                } else if (incomingNickname != null) {
+                    volunteer.setName(incomingNickname);
                     changed = true;
                 }
                 if (updates.containsKey("phone")) {
-                    volunteer.setPhone((String) updates.get("phone"));
+                    volunteer.setPhone(asString(updates.get("phone")));
                     changed = true;
                 }
                 if (updates.containsKey("wechatId")) {
-                    volunteer.setWechatId((String) updates.get("wechatId"));
+                    volunteer.setWechatId(asString(updates.get("wechatId")));
                     changed = true;
                 }
                 if (updates.containsKey("major")) {
-                    volunteer.setMajor((String) updates.get("major"));
+                    volunteer.setMajor(asString(updates.get("major")));
                     changed = true;
                 }
                 if (updates.containsKey("grade")) {
-                    volunteer.setGrade((String) updates.get("grade"));
+                    volunteer.setGrade(asString(updates.get("grade")));
                     changed = true;
                 }
                 if (updates.containsKey("universityId")) {
@@ -180,13 +188,24 @@ public class ProfileService {
                         }
                         volunteer.setUniversityId(universityId);
                         changed = true;
+                        // 切换所属大学时同步收回原大学下发的论坛审核员与宣传资料管理权限，避免跨校权限残留
+                        forumModeratorGrantMapper.update(null,
+                                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<ForumModeratorGrant>()
+                                        .eq(ForumModeratorGrant::getVolunteerId, relatedId)
+                                        .eq(ForumModeratorGrant::getActive, 1)
+                                        .set(ForumModeratorGrant::getActive, 0));
+                        promotionManagerGrantMapper.update(null,
+                                new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<PromotionManagerGrant>()
+                                        .eq(PromotionManagerGrant::getVolunteerId, relatedId)
+                                        .eq(PromotionManagerGrant::getActive, 1)
+                                        .set(PromotionManagerGrant::getActive, 0));
                     }
                 }
                 if (updates.containsKey("avatarUrl")) {
                     // volunteer 表无 avatar_url 字段，头像统一写入 user_wechat（共享头像）
                     UserWechat wechatUser = userWechatMapper.selectById(volunteer.getOpenid());
                     if (wechatUser != null) {
-                        wechatUser.setAvatarUrl((String) updates.get("avatarUrl"));
+                        wechatUser.setAvatarUrl(asString(updates.get("avatarUrl")));
                         wechatUser.setUpdatedAt(LocalDateTime.now());
                         userWechatMapper.updateById(wechatUser);
                     }
@@ -209,19 +228,27 @@ public class ProfileService {
                 role = "student";
                 boolean changed = false;
                 if (updates.containsKey("nickname")) {
-                    student.setNickname((String) updates.get("nickname"));
+                    student.setNickname(asString(updates.get("nickname")));
                     changed = true;
                 }
                 if (updates.containsKey("name")) {
-                    student.setName((String) updates.get("name"));
+                    student.setName(asString(updates.get("name")));
                     changed = true;
                 }
                 if (updates.containsKey("avatarUrl")) {
-                    student.setAvatarUrl((String) updates.get("avatarUrl"));
+                    student.setAvatarUrl(asString(updates.get("avatarUrl")));
                     changed = true;
                 }
                 if (updates.containsKey("phone")) {
-                    student.setPhone((String) updates.get("phone"));
+                    student.setPhone(asString(updates.get("phone")));
+                    changed = true;
+                }
+                if (updates.containsKey("highSchoolId")) {
+                    Integer highSchoolId = parseInteger(updates.get("highSchoolId"));
+                    if (highSchoolId == null || highSchoolMapper.selectById(highSchoolId) == null) {
+                        throw new BusinessException(ResultCode.PARAM_ERROR, "所选高中不存在");
+                    }
+                    student.setHighSchoolId(highSchoolId);
                     changed = true;
                 }
                 if (changed) {
@@ -238,11 +265,11 @@ public class ProfileService {
                 role = admin.getRole();
                 boolean changed = false;
                 if (updates.containsKey("name")) {
-                    admin.setName((String) updates.get("name"));
+                    admin.setName(asString(updates.get("name")));
                     changed = true;
                 }
                 if (updates.containsKey("phone")) {
-                    admin.setPhone((String) updates.get("phone"));
+                    admin.setPhone(asString(updates.get("phone")));
                     changed = true;
                 }
                 if (changed) {
@@ -258,7 +285,7 @@ public class ProfileService {
             if (user != null) {
                 boolean changed = false;
                 if (updates.containsKey("avatarUrl")) {
-                    user.setAvatarUrl((String) updates.get("avatarUrl"));
+                    user.setAvatarUrl(asString(updates.get("avatarUrl")));
                     changed = true;
                 }
                 if (changed) {
@@ -275,6 +302,31 @@ public class ProfileService {
 
     private String identityNickname(String nickname, String name) {
         return nickname == null || nickname.isBlank() ? name : nickname;
+    }
+
+    /**
+     * 安全地将客户端传入的任意 JSON 值转换为字符串。
+     * 客户端可传数字/布尔/对象，直接 (String) 强转会抛 ClassCastException 导致 500。
+     * null 视为"未提供"，空串视为"清空"，由调用方按需处理。
+     */
+    private static String asString(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String) {
+            return (String) value;
+        }
+        if (value instanceof Number || value instanceof Boolean || value instanceof Character) {
+            return String.valueOf(value);
+        }
+        throw new BusinessException(ResultCode.PARAM_ERROR, "字段类型不正确");
+    }
+
+    private String asNonBlankString(Object value) {
+        String text = asString(value);
+        if (text == null) return null;
+        String trimmed = text.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private Integer parseInteger(Object value) {

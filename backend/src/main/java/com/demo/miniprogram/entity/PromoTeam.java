@@ -44,8 +44,6 @@ public class PromoTeam {
     /** 队长对外通讯微信号（可选） */
     private String captainContactWechat;
 
-    /** 副队长ID，关联 volunteer 表 */
-    private Integer viceCaptainVolunteerId;
     /** 队伍简介（队伍成员可自行填写） */
     private String description;
 

@@ -102,17 +102,7 @@ const rootStyle = computed(() => ({
 }))
 
 onShow(async () => {
-  if (!userStore.isCaptain) {
-    uni.showToast({ title: '仅队长可查看', icon: 'none' })
-    setTimeout(() => {
-      if (getCurrentPages().length > 1) {
-        uni.navigateBack()
-      } else {
-        uni.reLaunch({ url: '/pages/volunteer/home' })
-      }
-    }, 600)
-    return
-  }
+  // 队长身份由后端实时查库校验（避免刚建队/刚被指定队长的志愿者因本地缓存 isCaptain 过期被误拦）
   await loadData()
 })
 
@@ -125,9 +115,15 @@ async function loadData() {
     ])
     teamMembers.value = members || []
     captainContacts.value = captains || []
+    userStore.updateUserInfo({ isCaptain: true })
   } catch (e) {
     console.error('加载队长通讯录失败:', e)
-    uni.showToast({ title: '加载失败', icon: 'none' })
+    if (e?.statusCode === 403) {
+      userStore.updateUserInfo({ isCaptain: false })
+      setTimeout(() => goBack(), 600)
+    } else {
+      uni.showToast({ title: e?.message || '加载失败', icon: 'none' })
+    }
   } finally {
     uni.hideLoading()
   }
@@ -138,6 +134,7 @@ function callCaptain(phone) {
   uni.makePhoneCall({
     phoneNumber: phone,
     fail: (err) => {
+      if (String(err?.errMsg || '').includes('cancel')) return
       console.error('拨打失败:', err)
       uni.showToast({ title: '拨打失败', icon: 'none' })
     }
@@ -146,10 +143,10 @@ function callCaptain(phone) {
 
 function goBack() {
   if (getCurrentPages().length > 1) {
-    uni.navigateBack()
+    uni.navigateBack({ fail: () => uni.reLaunch({ url: '/pages/volunteer/team-view', fail: () => {} }) })
     return
   }
-  uni.reLaunch({ url: '/pages/volunteer/team-view' })
+  uni.reLaunch({ url: '/pages/volunteer/team-view', fail: () => {} })
 }
 </script>
 

@@ -3,7 +3,7 @@
     <!-- 顶部头部 -->
     <view class="teacher-home__header">
       <view class="teacher-home__header-bg"></view>
-      <view class="teacher-home__header-top">
+      <view class="teacher-home__header-top" :style="{ paddingTop: (statusBarHeight + 16) + 'px' }">
         <view class="teacher-home__user">
           <view class="teacher-home__avatar">
             <text class="teacher-home__avatar-text">👨‍🏫</text>
@@ -34,9 +34,9 @@
         <text class="stat-card__label">宣传队伍</text>
       </view>
     </view>
-    <!-- 统计加载失败提示：仅在有权限但加载失败时提示，避免误导 -->
-    <view v-if="statsLoadFailed && (canVolunteerAudit || canTeamManage)" class="teacher-home__stats-error">
-      <text class="teacher-home__stats-error-text">⚠️ 统计数据加载失败，请下拉重试</text>
+    <!-- 统计加载失败提示：仅在有权限但加载失败时提示，点击可重试 -->
+    <view v-if="statsLoadFailed && (canVolunteerAudit || canTeamManage)" class="teacher-home__stats-error" @tap="loadStats">
+      <text class="teacher-home__stats-error-text">⚠️ 统计数据加载失败，点击重试</text>
     </view>
 
     <!-- 功能菜单 -->
@@ -119,7 +119,7 @@
       <view class="teacher-home__section">
         <text class="teacher-home__section-title">👤 账号操作</text>
         <view class="menu-card">
-          <view class="menu-card__icon menu-card__icon--account">账</view>
+          <view class="menu-card__icon menu-card__icon--account">🪪</view>
           <view class="menu-card__info">
             <text class="menu-card__title">当前账号</text>
             <text class="menu-card__desc">{{ userName }} · {{ universityName }}</text>
@@ -146,10 +146,14 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { storeToRefs } from 'pinia'
 import { useUserStore } from '@/store/modules/user'
+import { useAppStore } from '@/store/modules/app'
 import * as adminApi from '@/api/admin'
 
 const userStore = useUserStore()
+const appStore = useAppStore()
+const { statusBarHeight } = storeToRefs(appStore)
 
 const stats = ref({
   volunteerCount: 0,
@@ -175,7 +179,7 @@ const greetingText = computed(() => {
 
 onShow(async () => {
   if (!userStore.isLoggedIn || !userStore.isTeacher) {
-    uni.reLaunch({ url: '/pages/teacher/login' })
+    uni.reLaunch({ url: '/pages/common/login?role=teacher', fail: () => {} })
     return
   }
   // 实时拉取权限：管理员可能刚下发/撤销权限，本地缓存的 permissions 已过期
@@ -201,7 +205,7 @@ async function refreshPermissions() {
 
 async function loadStats() {
   try {
-    // 加载本校验数据统计
+    // 加载本校数据统计
     const statData = await adminApi.getTeacherStats()
     if (statData && typeof statData === 'object') {
       stats.value = {
@@ -226,6 +230,7 @@ async function loadStatsFromList() {
     stats.value.volunteerCount = records.filter(v => v.status === 'APPROVED').length
     stats.value.pendingCount = records.filter(v => v.status === 'PENDING').length
     stats.value.teamCount = 0
+    statsLoadFailed.value = false
   } catch (e) {
     // 统计与列表都失败：标记失败，界面显示"加载失败"而非误导性的 0/0/0
     console.error('加载志愿者列表失败:', e)
@@ -290,16 +295,16 @@ function handleLogout() {
       align-items: center;
       padding-top: 60rpx;
     }
+  }
 
-    &-greeting {
-      position: relative;
-      z-index: 1;
-      margin-top: 24rpx;
+  &__greeting {
+    position: relative;
+    z-index: 1;
+    margin-top: 24rpx;
 
-      &-text {
-        font-size: 26rpx;
-        color: rgba(255, 255, 255, 0.85);
-      }
+    &-text {
+      font-size: 26rpx;
+      color: rgba(255, 255, 255, 0.9);
     }
   }
 

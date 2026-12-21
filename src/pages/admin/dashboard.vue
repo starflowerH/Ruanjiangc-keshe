@@ -18,15 +18,15 @@
       </view>
     </view>
 
-    <!-- 数据统计卡片（可点击查看详情） -->
+    <!-- 数据统计卡片（超级管理员可点击进入审核与管理明细） -->
     <view class="dashboard__stats">
-      <view class="stat-card" @tap="goTo('/pages/admin/audit-list?status=')">
+      <view class="stat-card" @tap="userStore.isSuperAdmin && goTo('/pages/admin/audit-list?status=')">
         <text class="stat-card__number">{{ stats.volunteerCount || 0 }}</text>
-        <text class="stat-card__label">志愿者总数 ›</text>
+        <text class="stat-card__label">{{ userStore.isSuperAdmin ? '志愿者总数 ›' : '志愿者总数' }}</text>
       </view>
-      <view class="stat-card" @tap="goTo('/pages/admin/audit-list?status=PENDING')">
+      <view class="stat-card" @tap="userStore.isSuperAdmin && goTo('/pages/admin/audit-list?status=PENDING')">
         <text class="stat-card__number stat-card__number--warning">{{ totalPending }}</text>
-        <text class="stat-card__label">待审核 ›</text>
+        <text class="stat-card__label">{{ userStore.isSuperAdmin ? '待审核 ›' : '待审核' }}</text>
       </view>
       <view class="stat-card" @tap="goTo('/pages/admin/team-list')">
         <text class="stat-card__number">{{ stats.teamCount || 0 }}</text>
@@ -65,6 +65,26 @@
           <text class="menu-item__icon">✓</text>
           <text class="menu-item__text">论坛治理</text>
           <text class="menu-item__arrow">›</text>
+        </view>
+        <view class="menu-item menu-item--switch">
+          <text class="menu-item__icon">🛡️</text>
+          <view class="menu-item__body">
+            <view class="menu-item__title-line">
+              <text class="menu-item__text">帖子发布审核</text>
+              <text :class="['menu-item__pill', postAuditEnabled ? 'menu-item__pill--on' : 'menu-item__pill--off']">
+                {{ postAuditEnabled ? '已开启' : '已关闭' }}
+              </text>
+            </view>
+            <text class="menu-item__sub">
+              {{ postAuditEnabled ? '开启中：用户发帖需审核通过后公开' : '已关闭：用户发帖免审核直接发布' }}
+            </text>
+          </view>
+          <switch
+            :checked="postAuditEnabled"
+            :disabled="togglingPostAudit"
+            color="#397cba"
+            @change="handleTogglePostAudit"
+          />
         </view>
         <view class="menu-item" @tap="handleBuildTeams">
           <text class="menu-item__icon">👥</text>
@@ -135,6 +155,9 @@ const stats = ref({
 
 // 队伍角色申请待审核数（超管可查看）
 const teamApplyPendingCount = ref(0)
+// 论坛帖子发布审核开关（true=需审核，false=免审直发）
+const postAuditEnabled = ref(true)
+const togglingPostAudit = ref(false)
 
 // 待审核总数 = 志愿者待审核 + 队伍角色申请待审核
 const totalPending = computed(() => {
@@ -164,7 +187,7 @@ onShow(async () => {
   await loadStats()
 })
 
-async function loadStats() {
+async function loadStats(rethrow = false) {
   try {
     const data = userStore.isTeacher
       ? await adminApi.getTeacherStats()
@@ -172,7 +195,7 @@ async function loadStats() {
     if (data) {
       stats.value = data
     }
-    // 队伍角色申请待审核数（仅超级管理员可查看，接口仅返回待审核申请）
+    // 队伍角色申请待审核数与帖子审核开关（仅超级管理员可查看）
     if (userStore.isSuperAdmin) {
       try {
         const apps = await adminApi.getTeamApplications()
@@ -180,9 +203,18 @@ async function loadStats() {
       } catch (e) {
         console.error('加载队伍申请统计失败:', e)
       }
+      try {
+        const cfg = await adminApi.getForumAuditConfig()
+        if (cfg && typeof cfg.postAuditEnabled === 'boolean') {
+          postAuditEnabled.value = cfg.postAuditEnabled
+        }
+      } catch (e) {
+        console.error('加载帖子审核开关失败:', e)
+      }
     }
   } catch (e) {
     console.error('加载统计数据失败:', e)
+    if (rethrow) throw e
   }
 }
 
@@ -207,10 +239,34 @@ function handleLogout() {
 async function handleRefresh() {
   uni.showLoading({ title: '刷新中...' })
   try {
-    await loadStats()
-    uni.showToast({ title: '已刷新', icon: 'success' })
-  } finally {
+    await loadStats(true)
     uni.hideLoading()
+    uni.showToast({ title: '已刷新', icon: 'success' })
+  } catch (e) {
+    uni.hideLoading()
+    uni.showToast({ title: e.message || '刷新失败', icon: 'none' })
+  }
+}
+
+async function handleTogglePostAudit(e) {
+  if (togglingPostAudit.value) return
+  const nextVal = Boolean(e?.detail?.value)
+  const prevVal = postAuditEnabled.value
+  postAuditEnabled.value = nextVal
+  togglingPostAudit.value = true
+  try {
+    const res = await adminApi.updateForumAuditConfig(nextVal)
+    postAuditEnabled.value = res?.postAuditEnabled !== undefined ? Boolean(res.postAuditEnabled) : nextVal
+    uni.showToast({
+      title: postAuditEnabled.value ? '已开启帖子审核' : '已关闭审核，发帖将直发',
+      icon: 'none',
+      duration: 2200
+    })
+  } catch (err) {
+    postAuditEnabled.value = prevVal
+    uni.showToast({ title: err?.message || '设置失败，请重试', icon: 'none' })
+  } finally {
+    togglingPostAudit.value = false
   }
 }
 
@@ -224,10 +280,14 @@ async function handleBuildTeams() {
         try {
           const result = await adminApi.buildTeams(userStore.isTeacher)
           uni.hideLoading()
-          uni.showToast({ title: result || '组队完成', icon: 'success' })
+          const msg = typeof result === 'string'
+            ? result
+            : (result?.message || (result?.teamCount != null ? `已创建 ${result.teamCount} 支队伍` : '组队完成'))
+          uni.showToast({ title: msg, icon: 'success' })
+          await loadStats()
         } catch (e) {
           uni.hideLoading()
-          uni.showToast({ title: '组队失败', icon: 'none' })
+          uni.showToast({ title: e.message || '组队失败', icon: 'none' })
         }
       }
     }
@@ -316,8 +376,10 @@ async function handleBuildTeams() {
 
 .stat-card {
   background: #fff;
-  border-radius: 16rpx;
-  padding: 24rpx;
+  border-radius: 18rpx;
+  border: 1rpx solid #e7eff7;
+  box-shadow: 0 4rpx 14rpx rgba(23, 36, 58, 0.04);
+  padding: 26rpx 24rpx;
   text-align: center;
 
   &__number {
@@ -340,7 +402,9 @@ async function handleBuildTeams() {
 
 .menu-group {
   background: #fff;
-  border-radius: 16rpx;
+  border-radius: 18rpx;
+  border: 1rpx solid #e7eff7;
+  box-shadow: 0 4rpx 14rpx rgba(23, 36, 58, 0.04);
   margin-bottom: 24rpx;
   overflow: hidden;
 
@@ -370,7 +434,52 @@ async function handleBuildTeams() {
   &__text {
     flex: 1;
     font-size: 28rpx;
-    color: #333;
+    color: #1f2937;
+  }
+
+  &--switch {
+    align-items: center;
+    gap: 12rpx;
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title-line {
+    display: flex;
+    align-items: center;
+    gap: 12rpx;
+  }
+
+  &__title-line &__text {
+    flex: none;
+  }
+
+  &__sub {
+    display: block;
+    margin-top: 6rpx;
+    font-size: 22rpx;
+    color: #7b8b9c;
+    line-height: 1.4;
+  }
+
+  &__pill {
+    padding: 4rpx 14rpx;
+    border-radius: 999rpx;
+    font-size: 20rpx;
+    font-weight: 600;
+
+    &--on {
+      color: #2773b8;
+      background: #e6f2fc;
+    }
+
+    &--off {
+      color: #15803d;
+      background: #e7f8ed;
+    }
   }
 
   &__arrow {

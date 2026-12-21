@@ -1,7 +1,14 @@
 <template>
   <view class="detail">
     <!-- 导航栏 -->
-    <view class="detail__navbar" :style="{ paddingRight: (menuButtonWidth + 24) + 'px' }">
+    <view
+      class="detail__navbar"
+      :style="{
+        paddingTop: statusBarHeight + 'px',
+        height: totalNavHeight + 'px',
+        paddingRight: (menuButtonWidth + 24) + 'px'
+      }"
+    >
       <view class="detail__back" @tap="goBack">
         <text class="detail__back-icon">‹</text>
       </view>
@@ -100,12 +107,12 @@
     </view>
 
     <!-- 评论列表 -->
-    <view class="detail__comments" v-if="comments.length > 0">
+    <view class="detail__comments" v-if="post">
       <view class="detail__comments-header">
-        <text class="detail__comments-title">全部评论 ({{ comments.length }})</text>
+        <text class="detail__comments-title">全部评论 ({{ totalCommentCount }})</text>
       </view>
 
-      <view class="detail__comment-list">
+      <view class="detail__comment-list" v-if="comments.length > 0">
         <view class="detail__comment-card" v-for="comment in comments" :key="comment.id">
           <!-- 评论者信息 -->
           <view class="detail__comment-author">
@@ -139,9 +146,9 @@
             </view>
           </view>
 
-          <!-- 子评论 -->
-          <view class="detail__comment-children" v-if="comment.children && comment.children.length > 0">
-            <view class="detail__comment-child" v-for="child in comment.children" :key="child.id">
+          <!-- 子评论（递归拍平所有后代回复，避免3层及以上回复丢失） -->
+          <view class="detail__comment-children" v-if="descendantsOf(comment).length > 0">
+            <view class="detail__comment-child" v-for="child in descendantsOf(comment)" :key="child.id">
               <view class="detail__comment-child-author">
                 <text class="detail__comment-child-name">{{ formatIdentityName(child.userName, child.userType) }}</text>
                 <text class="detail__comment-child-time">{{ formatTime(child.createdAt) }}</text>
@@ -151,11 +158,15 @@
                 {{ child.content }}
               </text>
               <view class="detail__comment-child-actions">
+                <text class="detail__comment-child-action" @tap="showReplyInput(child)">回复</text>
                 <text class="detail__comment-child-action" @tap="reportComment(child)">举报</text>
               </view>
             </view>
           </view>
         </view>
+      </view>
+      <view v-else class="detail__comments-empty">
+        <text class="detail__comments-empty-text">暂时还没有评论，来发表第一条回复吧</text>
       </view>
     </view>
 
@@ -209,8 +220,9 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage } from '@dcloudio/uni-app'
 import { formatTime, formatIdentityName } from '@/utils/format'
+import { safeNavigateBack } from '@/utils/nav'
 import { useUserStore } from '@/store/modules/user'
 import { useAppStore } from '@/store/modules/app'
 import { storeToRefs } from 'pinia'
@@ -220,7 +232,7 @@ import * as forumApi from '@/api/forum'
 
 const userStore = useUserStore()
 const appStore = useAppStore()
-const { menuButtonWidth } = storeToRefs(appStore)
+const { menuButtonWidth, statusBarHeight, totalNavHeight } = storeToRefs(appStore)
 const post = ref(null)
 const answers = ref([])
 const comments = ref([])
@@ -308,14 +320,37 @@ function openReport(payload, title) {
   } })
 }
 
+function descendantsOf(comment) {
+  const out = []
+  const visit = list => (Array.isArray(list) ? list : []).forEach(item => {
+    out.push(item)
+    visit(item?.children)
+  })
+  visit(comment?.children)
+  return out
+}
+
+const totalCommentCount = computed(() => {
+  let total = 0
+  const countNodes = list => (Array.isArray(list) ? list : []).forEach(item => {
+    total += 1
+    countNodes(item?.children)
+  })
+  countNodes(comments.value)
+  return total
+})
+
 function goBack() {
-  uni.navigateBack()
+  safeNavigateBack('/pages/student/qa-forum')
 }
 
 async function loadComments(postId) {
   try {
     const res = await commentApi.getComments(postId)
     comments.value = res || []
+    if (post.value) {
+      post.value.commentCount = totalCommentCount.value
+    }
   } catch (e) {
     console.error('加载评论失败:', e)
     comments.value = []
@@ -385,7 +420,7 @@ function ensureIdentity() {
   if (!userStore.hasBoundIdentity) {
     uni.showModal({
       title: '提示',
-      content: '请先完善个人资料后再点赞收藏',
+      content: '请先完善个人资料后再继续操作',
       confirmText: '去完善',
       success: (res) => {
         if (res.confirm) {
@@ -439,9 +474,18 @@ async function favoritePost() {
 }
 
 function sharePost() {
-  // TODO: 实现分享功能
-  uni.showToast({ title: '分享功能开发中', icon: 'none' })
+  if (!post.value) return
+  const summary = `【${post.value.title || '招生问答'}】\n${(post.value.content || '').slice(0, 120)}`
+  uni.setClipboardData({
+    data: summary,
+    success: () => uni.showToast({ title: '已复制帖子摘要，可粘贴分享', icon: 'none' })
+  })
 }
+
+onShareAppMessage(() => ({
+  title: post.value?.title || '招生宣传问答详情',
+  path: `/pages/common/qa-detail?id=${currentPostId.value || ''}`
+}))
 </script>
 
 <style lang="scss" scoped>
@@ -450,13 +494,12 @@ function sharePost() {
   background: #F2F6FB;
   padding-bottom: 140rpx;
 
-  // 导航栏（custom 模式需适配状态栏高度，否则标题栏会顶到状态栏下方）
+  // 导航栏（custom 模式通过 appStore 动态注入状态栏与胶囊高度）
   &__navbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: calc(88rpx + var(--status-bar-height));
-    padding: var(--status-bar-height) 24rpx 0;
+    padding: 0 24rpx;
     box-sizing: border-box;
     background: #fff;
     box-shadow: 0 2rpx 8rpx rgba(0, 0, 0, 0.04);
@@ -772,6 +815,18 @@ function sharePost() {
     margin: 24rpx;
   }
 
+  &__comments-empty {
+    background: #fff;
+    border-radius: 20rpx;
+    padding: 40rpx 24rpx;
+    text-align: center;
+  }
+
+  &__comments-empty-text {
+    font-size: 26rpx;
+    color: #9ca3af;
+  }
+
   &__comments-header {
     margin-bottom: 20rpx;
   }
@@ -977,7 +1032,8 @@ function sharePost() {
   &__input-wrap {
     flex: 1;
     height: 72rpx;
-    background: #f3f4f6;
+    background: #f8fbfe;
+    border: 2rpx solid #d4e1ed;
     border-radius: 36rpx;
     padding: 0 24rpx;
     display: flex;
@@ -1068,14 +1124,16 @@ function sharePost() {
   }
 
   &__reply-input {
+    box-sizing: border-box;
     width: 100%;
     min-height: 200rpx;
-    background: #f3f4f6;
+    background: #f8fbfe;
+    border: 2rpx solid #d4e1ed;
     border-radius: 16rpx;
-    padding: 20rpx;
+    padding: 20rpx 22rpx;
     font-size: 28rpx;
-    color: #374151;
-    line-height: 1.6;
+    color: #1f2937;
+    line-height: 1.65;
     margin-bottom: 16rpx;
   }
 
@@ -1091,7 +1149,7 @@ function sharePost() {
   }
 
   &__reply-submit {
-    background: linear-gradient(135deg, #667eea, #764ba2);
+    background: linear-gradient(135deg, #397cba, #5b9bd5);
     border-radius: 24rpx;
     padding: 16rpx 40rpx;
 
