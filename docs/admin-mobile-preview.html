@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理员端手机原型</title>
+  <style>
+    :root { --ink:#18263a; --muted:#6d7c90; --line:#e3e8ee; --blue:#12698d; --blue-soft:#e4f4f9; --red:#bb3d3d; --red-soft:#fceaea; --bg:#f4f6f8; }
+    * { box-sizing:border-box; } body { margin:0; background:#dfe5e8; color:var(--ink); font:14px/1.45 "Microsoft YaHei",Arial,sans-serif; }
+    .phone { width:100%; max-width:430px; min-height:100vh; margin:0 auto; background:var(--bg); padding-top:clamp(34px, env(safe-area-inset-top), 54px); padding-bottom:28px; }
+    .head { background:#102e48; color:#fff; padding:18px 20px 22px; } .system { font-size:11px; opacity:.75; text-align:right; } .head-row { display:flex; justify-content:space-between; align-items:center; margin-top:7px; } h1 { font-size:20px; margin:0; } .user { text-align:right; font-size:12px; color:#c6d7e4; } .user b { display:block; color:#fff; font-size:13px; }
+    .notice { margin:16px; padding:10px 12px; border-left:3px solid #df9f35; background:#fff5df; color:#865311; font-size:12px; }
+    .section { margin:16px; background:#fff; border:1px solid var(--line); border-radius:6px; overflow:hidden; } .section-head { padding:14px 15px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); } h2 { margin:0; font-size:15px; } .badge { border-radius:12px; padding:2px 8px; background:var(--red-soft); color:var(--red); font-size:12px; }
+    .stats { display:grid; grid-template-columns:1fr 1fr; } .stat { padding:15px; min-height:76px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); } .stat:nth-child(2n) { border-right:0; } .stat:nth-last-child(-n+2) { border-bottom:0; } .stat strong { display:block; font-size:24px; line-height:1.15; } .stat span { color:var(--muted); font-size:12px; } .stat.alert strong { color:var(--red); }
+    .menu { display:block; width:100%; border:0; background:#fff; text-align:left; padding:14px 15px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:34px 1fr 18px; gap:11px; align-items:center; cursor:pointer; } .menu:last-child { border-bottom:0; } .menu:active { background:#f2f9fc; } .icon { width:32px; height:32px; border-radius:4px; background:var(--blue-soft); color:var(--blue); display:grid; place-items:center; font-size:12px; font-weight:700; } .menu-title { display:block; color:var(--ink); font-weight:700; } .menu-desc { display:block; color:var(--muted); font-size:12px; margin-top:1px; } .arrow { color:#8b98a9; font-size:20px; }
+    .footer { margin:20px 16px 0; color:var(--muted); font-size:11px; text-align:center; } .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%,90px); opacity:0; background:#18263a; color:#fff; padding:10px 15px; border-radius:4px; transition:.2s; font-size:12px; white-space:nowrap; } .toast.show { transform:translate(-50%,0); opacity:1; }
+  </style>
+</head>
+<body>
+  <main class="phone">
+    <header class="head"><div class="system">9:41</div><div class="head-row"><div><h1>全局管理</h1></div><div class="user"><b>系统管理员</b>全平台权限</div></div></header>
+    <div class="notice">正式管理路径已收敛：不展示学生端首页、报名、提问、答疑与角色切换。</div>
+    <section class="section"><div class="section-head"><h2>平台概览</h2><span class="badge">36 待处理</span></div><div class="stats"><div class="stat"><strong>1,248</strong><span>志愿者总数</span></div><div class="stat alert"><strong>36</strong><span>待审核事项</span></div><div class="stat"><strong>82</strong><span>宣传队伍</span></div><div class="stat"><strong>3,506</strong><span>高中生用户</span></div></div></section>
+    <section class="section"><div class="section-head"><h2>审核中心</h2></div><button class="menu"><span class="icon">审</span><span><span class="menu-title">志愿者审核</span><span class="menu-desc">处理报名、资格取消与恢复申请</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">问</span><span><span class="menu-title">问答审核</span><span class="menu-desc">审核公开问答与精选内容</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">队</span><span><span class="menu-title">队伍角色审核</span><span class="menu-desc">审核队长、副队长申请</span></span><span class="arrow">›</span></button></section>
+    <section class="section"><div class="section-head"><h2>系统治理</h2></div><button class="menu"><span class="icon">组</span><span><span class="menu-title">触发自动组队</span><span class="menu-desc">为已审核志愿者执行全局自动组队</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">坛</span><span><span class="menu-title">论坛治理</span><span class="menu-desc">举报、申诉、敏感内容与精华管理</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">师</span><span><span class="menu-title">老师账号与权限</span><span class="menu-desc">启用老师账号并配置业务权限</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">数</span><span><span class="menu-title">队伍与高中生数据</span><span class="menu-desc">查看全局覆盖和队伍运行情况</span></span><span class="arrow">›</span></button></section>
+    <section class="section"><div class="section-head"><h2>账号与设置</h2></div><button class="menu"><span class="icon">账</span><span><span class="menu-title">当前账号</span><span class="menu-desc">系统管理员 · 全平台权限</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">退</span><span><span class="menu-title">退出登录</span><span class="menu-desc">安全退出当前管理账号</span></span><span class="arrow">›</span></button></section>
+    <div class="footer">招生宣传平台 · 管理员工作台</div>
+  </main><div class="toast" id="toast">这是界面原型，业务页面待接入。</div>
+  <script>const t=document.getElementById('toast');document.querySelectorAll('.menu').forEach(b=>b.onclick=()=>{t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600)});</script>
+</body>
+</html>

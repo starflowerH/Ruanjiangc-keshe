@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>招生宣传平台 - 管理角色界面预览</title>
+  <style>
+    :root {
+      --ink: #172033;
+      --muted: #68738a;
+      --line: #dfe5ed;
+      --canvas: #f3f6f8;
+      --panel: #ffffff;
+      --blue: #146c94;
+      --blue-soft: #e4f3f8;
+      --green: #19784f;
+      --green-soft: #e4f5ed;
+      --amber: #9a5b09;
+      --amber-soft: #fff1d8;
+      --red: #b33838;
+      --red-soft: #fce8e8;
+      --nav: #102a43;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; background: var(--canvas); color: var(--ink); font: 14px/1.5 "Microsoft YaHei", Arial, sans-serif; }
+    button { font: inherit; }
+    .app { min-height: 100vh; }
+    .topbar { height: 64px; background: var(--nav); color: #fff; display: flex; align-items: center; padding: 0 clamp(20px, 5vw, 72px); gap: 24px; }
+    .brand { font-size: 18px; font-weight: 700; white-space: nowrap; }
+    .brand small { display: block; color: #b9c9d9; font-size: 11px; font-weight: 400; }
+    .role-switch { display: flex; align-self: stretch; margin-left: auto; }
+    .role-switch button { border: 0; color: #c8d5e1; background: transparent; padding: 0 18px; cursor: pointer; border-bottom: 3px solid transparent; }
+    .role-switch button.active { color: #fff; border-bottom-color: #54b5d7; background: rgba(255,255,255,.07); }
+    .status { color: #bdcdda; font-size: 12px; }
+    .layout { max-width: 1360px; margin: 0 auto; padding: 28px clamp(20px, 4vw, 48px) 48px; display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 24px; }
+    .main { min-width: 0; }
+    .heading { display: flex; justify-content: space-between; align-items: end; margin-bottom: 22px; }
+    h1 { margin: 0; font-size: 24px; letter-spacing: 0; }
+    .heading p { margin: 4px 0 0; color: var(--muted); }
+    .account { color: var(--muted); font-size: 13px; text-align: right; }
+    .account strong { color: var(--ink); display: block; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); border: 1px solid var(--line); background: var(--panel); }
+    .stat { padding: 18px 20px; border-right: 1px solid var(--line); }
+    .stat:last-child { border-right: 0; }
+    .stat b { display: block; font-size: 26px; line-height: 1.1; }
+    .stat span { color: var(--muted); font-size: 12px; }
+    .stat.alert b { color: var(--red); }
+    .work-area { margin-top: 24px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .group { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; overflow: hidden; }
+    .group-head { padding: 15px 18px; background: #f8fafb; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+    .group-head h2 { margin: 0; font-size: 15px; }
+    .count { font-size: 12px; color: var(--blue); background: var(--blue-soft); padding: 2px 8px; border-radius: 99px; }
+    .task { padding: 15px 18px; display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; border-bottom: 1px solid var(--line); cursor: pointer; }
+    .task:last-child { border: 0; }
+    .task:hover { background: #f7fbfd; }
+    .task-icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--blue); background: var(--blue-soft); border-radius: 4px; font-weight: 700; }
+    .task-title { font-weight: 700; }
+    .task-desc { color: var(--muted); font-size: 12px; margin-top: 1px; }
+    .task-action { border: 1px solid #b8cad6; color: var(--blue); background: #fff; padding: 5px 9px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .task-action:hover { background: var(--blue-soft); }
+    .side { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; align-self: start; overflow: hidden; }
+    .side header { padding: 17px 18px 14px; border-bottom: 1px solid var(--line); }
+    .side h2 { margin: 0; font-size: 15px; }
+    .side header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+    .removed-list { list-style: none; margin: 0; padding: 0; }
+    .removed-list li { padding: 12px 16px; display: flex; gap: 10px; border-bottom: 1px solid var(--line); color: #4f5b70; font-size: 13px; }
+    .removed-list li:last-child { border-bottom: 0; }
+    .removed-list i { flex: 0 0 18px; height: 18px; color: var(--red); background: var(--red-soft); border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; line-height: 1; }
+    .note { margin: 14px 16px 16px; padding: 12px; background: var(--amber-soft); color: #7b4a08; border-left: 3px solid #e6a23c; font-size: 12px; }
+    .empty { color: var(--muted); padding: 38px 20px; text-align: center; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 90px); opacity: 0; background: #182438; color: #fff; padding: 10px 16px; border-radius: 4px; transition: .2s; font-size: 13px; }
+    .toast.show { transform: translate(-50%, 0); opacity: 1; }
+    .teacher-only, .admin-only { display: none; }
+    .teacher .teacher-only, .admin .admin-only { display: contents; }
+    .teacher .admin-view, .admin .teacher-view { display: none; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .side { order: -1; } .stats { grid-template-columns: repeat(2, 1fr); } .stat:nth-child(2) { border-right: 0; } .stat:nth-child(n+3) { border-top: 1px solid var(--line); } }
+    @media (max-width: 600px) { .topbar { height: auto; min-height: 60px; flex-wrap: wrap; padding: 10px 16px 0; gap: 4px; } .role-switch { order: 3; width: 100%; margin: 0; height: 38px; } .role-switch button { flex: 1; } .status { display: none; } .layout { padding: 20px 16px 36px; } .heading { display: block; } .account { text-align: left; margin-top: 12px; } .work-area { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="app admin" id="app">
+    <nav class="topbar">
+      <div class="brand">招生宣传平台<small>管理工作台原型</small></div>
+      <span class="status">学生端功能已从正式管理路径移除</span>
+      <div class="role-switch" aria-label="角色切换">
+        <button class="active" data-role="admin">管理员端</button>
+        <button data-role="teacher">老师端</button>
+      </div>
+    </nav>
+
+    <div class="layout">
+      <main class="main">
+        <div class="heading">
+          <div>
+            <h1 class="admin-view">全局管理</h1>
+            <h1 class="teacher-view">本校管理</h1>
+            <p class="admin-view">处理平台审核、账号权限与全局运营数据</p>
+            <p class="teacher-view">管理本校志愿者、宣传队伍和对外展示资料</p>
+          </div>
+          <div class="account"><strong class="admin-view">系统管理员</strong><strong class="teacher-view">张老师</strong><span class="admin-view">全平台权限</span><span class="teacher-view">东海大学</span></div>
+        </div>
+
+        <section class="stats admin-view" aria-label="管理员统计">
+          <div class="stat"><b>1,248</b><span>志愿者总数</span></div><div class="stat alert"><b>36</b><span>待审核事项</span></div><div class="stat"><b>82</b><span>宣传队伍</span></div><div class="stat"><b>3,506</b><span>高中生用户</span></div>
+        </section>
+        <section class="stats teacher-view" aria-label="老师统计">
+          <div class="stat"><b>56</b><span>本校志愿者</span></div><div class="stat alert"><b>8</b><span>待审核报名</span></div><div class="stat"><b>6</b><span>宣传队伍</span></div><div class="stat"><b>12</b><span>待处理论坛内容</span></div>
+        </section>
+
+        <section class="work-area admin-view">
+          <article class="group"><div class="group-head"><h2>审核中心</h2><span class="count">36 待处理</span></div><div class="task"><span class="task-icon">审</span><div><div class="task-title">志愿者审核</div><div class="task-desc">处理大学生报名、取消资格与恢复申请</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">问</span><div><div class="task-title">问答审核</div><div class="task-desc">审核公开问答与精选内容</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">队</span><div><div class="task-title">队伍角色审核</div><div class="task-desc">审核队长、副队长角色申请</div></div><button class="task-action">进入</button></div></article>
+          <article class="group"><div class="group-head"><h2>系统治理</h2><span class="count">全平台</span></div><div class="task"><span class="task-icon">坛</span><div><div class="task-title">论坛治理</div><div class="task-desc">处理举报、申诉、敏感词与精华内容</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">师</span><div><div class="task-title">老师账号与权限</div><div class="task-desc">启用账号并配置本校业务权限</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">组</span><div><div class="task-title">队伍与高中生数据</div><div class="task-desc">查看全局队伍、高中生与宣传覆盖情况</div></div><button class="task-action">进入</button></div></article>
+        </section>
+
+        <section class="work-area teacher-view">
+          <article class="group"><div class="group-head"><h2>志愿者与队伍</h2><span class="count">8 待处理</span></div><div class="task"><span class="task-icon">审</span><div><div class="task-title">报名审核</div><div class="task-desc">审核本校大学生志愿者报名</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">队</span><div><div class="task-title">组队管理</div><div class="task-desc">自动组队、调整成员与指定队长</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">校</span><div><div class="task-title">高中学校分配</div><div class="task-desc">为志愿者分配服务高中</div></div><button class="task-action">进入</button></div></article>
+          <article class="group"><div class="group-head"><h2>宣传与内容</h2><span class="count">本校范围</span></div><div class="task"><span class="task-icon">宣</span><div><div class="task-title">宣传资料管理</div><div class="task-desc">编辑学校简介、图片与展示内容</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">权</span><div><div class="task-title">人员授权</div><div class="task-desc">向本校志愿者授予宣传或论坛权限</div></div><button class="task-action">进入</button></div><div class="task"><span class="task-icon">坛</span><div><div class="task-title">本校论坛治理</div><div class="task-desc">处理本校范围的内容审核和举报</div></div><button class="task-action">进入</button></div></article>
+        </section>
+      </main>
+
+      <aside class="side">
+        <header><h2 class="admin-view">管理员端不展示</h2><h2 class="teacher-view">老师端不展示</h2><p>正式管理界面不再复用学生端导航</p></header>
+        <ul class="removed-list admin-view"><li><i>×</i>志愿者报名状态与重新报名</li><li><i>×</i>个人待回答问题与答疑中心</li><li><i>×</i>队伍角色申请、队长通讯录</li><li><i>×</i>高中生提问、我的提问、消息</li><li><i>×</i>高校浏览、学长学姐列表、热搜问答</li><li><i>×</i>切换高中生/大学生身份</li></ul>
+        <ul class="removed-list teacher-view"><li><i>×</i>预览高中生端、预览大学生端</li><li><i>×</i>志愿者报名与个人报名状态</li><li><i>×</i>个人答疑、队长申请、通讯录</li><li><i>×</i>高中生提问、我的提问、消息</li><li><i>×</i>学生端高校浏览与问答互动</li><li><i>×</i>旧管理员工作台的重复入口</li></ul>
+        <div class="note">保留“预览学生端”仅适合测试环境，不应成为生产端日常功能。</div>
+      </aside>
+    </div>
+  </div>
+  <div class="toast" id="toast">这是原型交互，后续可接入对应业务页面。</div>
+  <script>
+    const app = document.getElementById('app');
+    const buttons = document.querySelectorAll('[data-role]');
+    const toast = document.getElementById('toast');
+    buttons.forEach((button) => button.addEventListener('click', () => {
+      const role = button.dataset.role;
+      app.className = `app ${role}`;
+      buttons.forEach((item) => item.classList.toggle('active', item === button));
+    }));
+    document.querySelectorAll('.task-action').forEach((button) => button.addEventListener('click', (event) => {
+      event.stopPropagation(); toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 1800);
+    }));
+  </script>
+</body>
+</html>

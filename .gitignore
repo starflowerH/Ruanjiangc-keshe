@@ -1,4 +1,4 @@
-﻿node_modules/
+node_modules/
 dist/
 backend/target/
 backend/app.log
@@ -18,7 +18,7 @@ preview-qrcode*.jpg
 uploads/
 backup_university_non_guangdong.sql
 
-# 本地工具包、归档包、临时评审文档与IDE配置
+# 本地工具包、归档包与IDE配置
 .tools/
 .codegraph/
 .idea/
@@ -26,4 +26,3 @@ backup_university_non_guangdong.sql
 *.zip
 *.tgz
 *.tar.gz
-*.docx

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>招声 - 高中生端</title><script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root{--blue:#5b9bd5;--deep:#397cba;--soft:#edf6ff;--ink:#1f2937;--muted:#768393;--bg:#f2f6fb;--line:#e6edf4;--mint:#eaf8f4;--warm:#fff5de}*{box-sizing:border-box}body{margin:0;background:#d9e4eb;color:var(--ink);font:14px/1.5 "PingFang SC","Microsoft YaHei",sans-serif}button,textarea{font:inherit;border:0;outline:0}.app{width:min(100%,430px);min-height:100vh;margin:auto;padding-bottom:78px;background:var(--bg);overflow:hidden}.top{padding:14px 20px;background:#fff;border-bottom:1px solid var(--line)}.brand{display:flex;align-items:center;gap:9px;font-size:19px;font-weight:800}.mark{display:grid;place-items:center;width:31px;height:31px;border-radius:8px;background:var(--blue);color:#fff}.notice{margin-left:auto;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--deep);background:var(--soft)}main{display:none}main.active{display:block}.hero{padding:21px 20px 18px;background:#fff}.eyebrow{margin:0 0 5px;color:var(--deep);font-size:12px;font-weight:700}h1{margin:0;font-size:25px;line-height:1.3}h2{margin:0;font-size:17px}.sub{margin:7px 0 0;color:var(--muted);font-size:13px}.section{padding:20px 20px 0}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.chips,.tabs{display:flex;gap:8px;overflow:auto;scrollbar-width:none}.chip,.tabs button{flex:none;padding:7px 11px;border-radius:999px;background:#eaf3fa;color:#718394;font-size:12px}.chip.active,.tabs button.active{background:var(--blue);color:#fff;font-weight:700}.card,.post{padding:14px;background:#fff;border-radius:8px}.person{display:flex;align-items:center;gap:11px;border-bottom:1px solid #edf2f6;padding:14px}.person:last-child{border:0}.avatar{display:grid;place-items:center;width:45px;height:45px;border-radius:50%;background:#dbe6ee;color:var(--deep);font-weight:800}.person-copy{flex:1}.person-copy b,.person-copy span{display:block}.person-copy span{margin-top:3px;color:var(--muted);font-size:12px}.tag{display:inline-block;margin-top:5px;padding:2px 6px;border-radius:4px;background:var(--mint);color:#26735f;font-size:10px}.answer-link{padding:7px 9px;border-radius:6px;background:var(--soft);color:var(--deep);font-size:12px;font-weight:700}.tabs{padding:10px 20px;background:#fff}.campuses{display:none;padding:0 20px 10px;background:#fff}.campuses.show{display:flex}.ask{margin:20px;padding:17px;border-radius:8px;background:linear-gradient(135deg,#5b9bd5,#397cba);color:#fff}.ask h2{font-size:17px}.ask p{margin:6px 0 10px;color:#e7f3ff;font-size:12px}.post-link{font-weight:800;cursor:pointer}.post{margin-bottom:9px}.meta,.foot{display:flex;align-items:center;gap:7px;color:#8a99a6;font-size:11px}.badge{padding:3px 5px;border-radius:4px}.student{background:var(--mint);color:#28765e}.university{background:var(--soft);color:#376eaa}.forum{background:var(--warm);color:#87631a}.topic{margin:8px 0;font-size:14px;line-height:1.45}.foot{justify-content:space-between}.actions{display:flex;gap:12px}.actions span{cursor:pointer}.profile{padding:20px;background:linear-gradient(135deg,#5b9bd5,#397cba);color:#fff}.profile-row{display:flex;align-items:center;gap:12px}.profile .avatar{background:rgba(255,255,255,.22);color:#fff}.profile-row b,.profile-row small{display:block}.profile-row small{color:#dceeff}.edit{margin-left:auto;font-size:12px}.menu{padding:0 20px}.menu div{display:flex;gap:10px;align-items:center;padding:15px 6px;border-bottom:1px solid #dfe8ef}.menu span:nth-child(2){flex:1}.bottom{position:fixed;bottom:0;left:50%;transform:translateX(-50%);display:flex;width:min(100%,430px);height:72px;background:rgba(255,255,255,.98);box-shadow:0 -6px 18px rgba(49,77,96,.06)}.nav{flex:1;background:transparent;color:#8996a2;font-size:11px}.nav.active{color:var(--deep);font-weight:800}.modal{display:none;position:fixed;inset:0;z-index:5;align-items:center;justify-content:center;padding:16px;background:rgba(15,35,51,.48)}.modal.open{display:flex}.dialog{width:min(100%,398px);background:#fff;border-radius:12px}.dialog-head{display:flex;justify-content:space-between;align-items:center;padding:16px;border-bottom:1px solid var(--line)}.close{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#edf4f8;color:#728393;cursor:pointer}.form{padding:16px}.recipient{padding:11px;border-radius:8px;background:var(--soft);color:#37668e;font-size:12px}textarea{display:block;width:100%;min-height:132px;margin-top:11px;padding:14px;border-radius:10px;background:#f1f6fa;color:var(--ink);resize:vertical}.submit{width:100%;margin-top:12px;padding:12px;border-radius:8px;background:var(--blue);color:#fff;font-weight:800}.appeal-item{display:block;margin:10px 16px;padding:11px;border-radius:8px;background:#f1f6fa;font-size:12px;cursor:pointer}.appeal-item.active{background:#dceeff;color:var(--deep)}.toast{position:fixed;top:18px;left:50%;z-index:8;transform:translate(-50%,-130px);padding:10px 14px;border-radius:7px;background:#244b6a;color:#fff;font-size:12px;transition:.2s}.toast.show{transform:translate(-50%,0)}@media(min-width:431px){body{padding:20px 0}.app{min-height:calc(100vh - 40px);border-radius:12px;box-shadow:0 18px 50px rgba(22,47,69,.16)}.bottom{bottom:20px;border-radius:0 0 12px 12px}}
+    .top{padding:13px 20px 12px}.status{display:flex;justify-content:space-between;margin-bottom:11px;color:#8d9cab;font-size:11px}.notice{width:34px;height:34px;border:2px solid #2f3338;background:#f4f8fb}.hero{padding:28px 20px 22px}.home-hero{padding-top:21px}.filter-box{margin:0 20px 20px;padding:13px;border-radius:8px;background:#eaf3fa}.school-card{display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border-bottom:1px solid var(--line)}.school-card:first-child{border-radius:8px 8px 0 0}.school-card:last-child{border:0;border-radius:0 0 8px 8px}.school-logo{width:43px;height:43px;border-radius:8px;background:#eaf3fa;object-fit:cover}.school-copy{flex:1}.school-copy b,.school-copy span{display:block}.school-copy span{color:var(--muted);font-size:12px}.arrow{color:#9aaab8;font-size:20px}.nav{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}.nav-icon{font-size:20px;line-height:22px}
+    button{appearance:none;-webkit-appearance:none;box-shadow:none}button:focus,button:focus-visible{outline:0;box-shadow:none}.profile{padding:30px 20px;background:linear-gradient(135deg,#5b9bd5,#397cba)}.profile .avatar{width:88px;height:88px;border:3px solid rgba(255,255,255,.72);font-size:0}.profile-row b{font-size:25px}.profile-row small{font-size:14px}.profile-note{margin-top:24px;padding:13px;border-radius:8px;background:rgba(255,255,255,.13);color:#eef7ff}.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:-1px 20px 0;border-radius:0 0 12px 12px;overflow:hidden;background:#fff}.stats div{padding:17px 8px;text-align:center;border-right:1px solid var(--line)}.stats div:last-child{border:0}.stats b,.stats span{display:block}.stats b{color:var(--deep);font-size:27px}.stats span{margin-top:3px;color:var(--muted);font-size:12px}.prep{margin:20px;padding:16px;border-radius:10px;background:#fff}.prep-top{display:flex;justify-content:space-between;align-items:center}.prep-top b{font-size:17px}.prep-top span{padding:3px 7px;border-radius:5px;background:var(--warm);color:#d68d1a;font-size:12px}.progress{height:8px;margin-top:12px;border-radius:8px;background:#e8eff4;overflow:hidden}.progress i{display:block;width:66%;height:100%;border-radius:8px;background:var(--blue)}.menu{padding:0 20px}.menu div{padding:19px 6px}.logout{display:block;width:max-content;margin:34px auto;padding:10px 16px;border-radius:999px;background:#fff0ef;color:#d65d59}
+    .notice i{width:20px;height:20px}.bottom{border-top:2px solid #6e6e6e}.nav{border-left:2px solid #6e6e6e!important}.nav:last-child{border-right:2px solid #6e6e6e!important}.nav-icon i{width:21px;height:21px}.nav.active{color:var(--deep)}
+    .tabs button,.chip{border:0!important;outline:0!important;box-shadow:none!important}.tabs button{background:#eaf3fa!important}.tabs button.active{background:var(--blue)!important}.filter-box{border:0!important;outline:0!important;color:#5b6f82}.answer-link,.foot b{color:var(--deep)!important}.notice{position:relative;cursor:pointer}.notice::after{content:"";position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#ed7167;border:2px solid #fff}.reply-dialog .dialog{max-width:398px}.message-row{padding:14px 16px;border-bottom:1px solid var(--line);font-size:13px}.message-row b,.message-row span{display:block}.message-row span{margin-top:3px;color:var(--muted);font-size:12px}
+    #forum .tabs{gap:18px;padding:0 20px;border:0;background:#fff}#forum .tabs button{position:relative;padding:14px 0 10px;border:0!important;border-radius:0!important;background:transparent!important;color:#7a8998;font-size:13px}#forum .tabs button.active{color:var(--deep)!important;font-weight:800}#forum .tabs button.active::after{content:"";position:absolute;right:0;bottom:0;left:0;height:3px;border-radius:3px;background:var(--blue)}#schools .filter-box{cursor:text}#schools .school-search{width:100%;padding:13px;border:0;border-radius:8px;background:#eaf3fa;color:var(--ink);outline:0}#schools .school-search:focus{box-shadow:inset 0 0 0 2px rgba(91,155,213,.2)}
+  </style>
+</head>
+<body><div class="app"><header class="top"><div class="status"><span>青禾中学 · 高三</span><span>16:08</span></div><div class="brand"><span class="mark">招</span>招声 <span class="notice" aria-label="消息通知"><i data-lucide="bell"></i></span></div></header>
+  <main id="home" class="active"><section class="hero home-hero"><p class="eyebrow">面向青禾中学的专属咨询</p><h1>这一志愿，先问问<br>真正走过的人。</h1><p class="sub">已为你匹配来校宣讲过的 18 位学长学姐。</p><div class="filter-box" style="margin:20px 0 0">⌕　搜索大学、专业或你关心的问题</div></section><section class="section"><div class="head"><h2>优先问什么</h2></div><div class="chips"><button class="chip active">推荐</button><button class="chip">计算机</button><button class="chip">医学</button><button class="chip">经管</button><button class="chip">校园生活</button></div></section><section class="section"><div class="head"><h2>为你推荐的回答</h2></div><div class="card"><div class="person"><span class="avatar">周</span><div class="person-copy"><b>周予安</b><span>南京理工大学 · 计算机科学与技术 · 大三</span><i class="tag">转专业经历</i></div><span class="answer-link">看TA的回答</span></div><div class="person"><span class="avatar">陈</span><div class="person-copy"><b>陈若宁</b><span>苏州大学 · 临床医学 · 大二</span><i class="tag">专业选择</i></div><span class="answer-link">看TA的回答</span></div><div class="person"><span class="avatar">许</span><div class="person-copy"><b>许嘉言</b><span>南京财经大学 · 金融学 · 大三</span><i class="tag">就业实习</i></div><span class="answer-link">看TA的回答</span></div></div></section><section class="section"><div class="head"><h2>大家最近都在问</h2></div><div class="post"><div class="meta">● 志愿填报 · 238 人看过</div><div class="topic">高考志愿里“冲稳保”要怎么安排？</div><div class="foot"><span>南京理工大学 周予安已回复</span><b>查看回答</b></div></div><div class="post"><div class="meta">● 校园生活 · 126 人看过</div><div class="topic">大学宿舍和高中最大的不同是什么？</div><div class="foot"><span>苏州大学 陈若宁已回复</span><b>查看回答</b></div></div></section></main>
+  <main id="schools"><section class="hero"><p class="eyebrow">高校</p><h1>从来过学校的大学开始了解</h1><p class="sub">每一所高校，都能找到真实在读的咨询对象。</p></section><section class="section"><div class="filter-box">⌕　搜索大学名称</div><div class="filter-box"><div class="chips"><button class="chip active">全部</button><button class="chip">综合</button><button class="chip">理工</button><button class="chip">财经</button><button class="chip">医药</button></div></div><div class="head"><h2>已到访高校</h2><span style="color:var(--deep)">12 所</span></div><div class="school-card"><img class="school-logo" src="../backend/src/main/resources/static/logo/1.png"><div class="school-copy"><b>南京理工大学</b><span>理工类 · 6 位学长学姐</span></div><i class="arrow">›</i></div><div class="school-card"><img class="school-logo" src="../backend/src/main/resources/static/logo/2.png"><div class="school-copy"><b>苏州大学</b><span>综合类 · 5 位学长学姐</span></div><i class="arrow">›</i></div><div class="school-card"><img class="school-logo" src="../backend/src/main/resources/static/logo/3.png"><div class="school-copy"><b>南京财经大学</b><span>财经类 · 4 位学长学姐</span></div><i class="arrow">›</i></div><div class="school-card"><img class="school-logo" src="../backend/src/main/resources/static/logo/4.png"><div class="school-copy"><b>中国药科大学</b><span>医药类 · 3 位学长学姐</span></div><i class="arrow">›</i></div></section></main>
+  <main id="forum"><section class="hero"><p class="eyebrow">问答广场</p><h1>看看真实的校园讨论</h1><p class="sub">高中生和大学生都可以参与公开回复。</p></section><div class="tabs"><button class="active" data-forum="saved">收藏</button><button data-forum="student">高中生说</button><button data-forum="university">大学生说</button><button data-forum="campus">大学论坛</button></div><div class="campuses chips" id="campuses"><button class="chip active">全部高校</button><button class="chip">南京理工</button><button class="chip">苏州大学</button></div><div class="ask"><h2>想加入讨论？</h2><p>发一条公开帖子，让大家一起回复。</p><span class="post-link" id="open-post">＋ 发布帖子</span></div><section class="section" style="padding-top:0"><div id="posts"></div></section></main>
+  <main id="profile"><section class="profile"><div class="profile-row"><span class="avatar"></span><div><b>林同学</b><small>青禾中学 · 高三</small></div><span class="edit">编辑资料 ›</span></div><div class="profile-note">志愿季正在进行中，完善兴趣方向后可获得更精准的咨询推荐。</div></section><div class="stats"><div><b>03</b><span>我的咨询</span></div><div><b>12</b><span>收藏问答</span></div><div><b>05</b><span>收到回复</span></div></div><div class="prep"><div class="prep-top"><b>我的志愿准备</b><span>进行中</span></div><p class="sub">已完成 4 / 6 项资料，继续完善可提高推荐准确度</p><div class="progress"><i></i></div></div><section class="section"><div class="head"><h2>咨询与内容</h2></div></section><div class="menu"><div><span>◷</span><span>我的咨询</span><small>3 条进行中　›</small></div><div><span>☆</span><span>论坛收藏</span><small>2 条更新　›</small></div><div><span>✦</span><span>浏览记录</span><small>›</small></div><div id="appeal"><span>!</span><span>申诉中心</span><small>查看处理结果　›</small></div></div><span class="logout">退出登录</span></main>
+  <nav class="bottom"><button class="nav active" data-page="home"><span class="nav-icon"><i data-lucide="house"></i></span>首页</button><button class="nav" data-page="schools"><span class="nav-icon"><i data-lucide="building-2"></i></span>高校</button><button class="nav" data-page="forum"><span class="nav-icon"><i data-lucide="message-circle"></i></span>问答</button><button class="nav" data-page="profile"><span class="nav-icon"><i data-lucide="user-round"></i></span>我的</button></nav></div>
+  <section class="modal" id="post-modal"><div class="dialog"><div class="dialog-head"><h2>发布公开帖子</h2><span class="close">×</span></div><form class="form"><div class="recipient">发布到：当前选择的讨论区</div><textarea placeholder="写下你想和大家讨论的内容"></textarea><button class="submit">发布帖子</button></form></div></section>
+  <section class="modal" id="appeal-modal"><div class="dialog"><div class="dialog-head"><h2>申诉中心</h2><span class="close">×</span></div><div class="appeal-item active">帖子被隐藏：计算机专业女生比例怎么样？<br>处理原因：疑似引发性别刻板印象</div><div class="appeal-item">回复被删除：新生选课经验分享<br>处理原因：内容信息待核实</div><form class="form"><textarea placeholder="说明你认为该处理需要复核的原因"></textarea><button class="submit">提交申诉</button></form></div></section><div class="toast" id="toast"></div>
+  <section class="modal reply-dialog" id="reply-modal"><div class="dialog"><div class="dialog-head"><h2>回复讨论</h2><span class="close">×</span></div><form class="form"><div class="recipient" id="reply-to">回复讨论</div><textarea placeholder="写下你的回复，保持友善交流"></textarea><button class="submit">发布回复</button></form></div></section><section class="modal" id="message-modal"><div class="dialog"><div class="dialog-head"><h2>未读消息</h2><span class="close">×</span></div><div class="message-row"><b>周予安回复了你的帖子</b><span>关于“计算机学习氛围”的讨论有新回复</span></div><div class="message-row"><b>申诉已受理</b><span>我们将在 1 个工作日内反馈处理结果</span></div></div></section>
+  <section class="modal post-detail-modal" id="post-detail-modal" aria-hidden="true"><div class="dialog detail-dialog"><div class="dialog-head"><h2>讨论详情</h2><span class="close" data-close-detail aria-label="关闭详情">×</span></div><div class="detail-body"><div class="detail-meta" id="detail-meta"></div><h3 id="detail-title"></h3><p class="detail-content" id="detail-content"></p><div class="detail-foot"><span id="detail-count"></span><span class="detail-favorite" id="detail-favorite"></span></div><div class="detail-actions"><button class="detail-reply" id="detail-reply">回复讨论</button><button class="detail-report" id="detail-report">举报内容</button></div></div></div></section>
+  <span id="home-search" hidden></span><script>
+    const data=[['林同学','高中生','青禾中学','在南京理工大学读计算机，学习氛围怎么样？','刚刚','student'],['周予安','大学生','南京理工大学','整理了一份计算机类专业大一课程与竞赛入门清单','12 分钟前','university'],['苏州大学论坛','大学论坛','苏州大学','新生入学指南：住宿、选课与校园卡使用说明','1 小时前','forum']];const posts=document.querySelector('#posts');function render(kind='all'){posts.innerHTML=data.filter(x=>kind==='all'||x[5]===kind).map((p,i)=>`<article class="post"><div class="meta"><b>${p[0]}</b><i class="badge ${p[5]}">${p[1]}</i><span>${p[2]}</span></div><div class="topic">${p[3]}</div><div class="foot"><span>${p[4]}</span><div class="actions"><span>${12+i*8} 条讨论</span><span class="reply">回复</span><span class="report">举报</span></div></div></article>`).join('')}render();function toast(t){const x=document.querySelector('#toast');x.textContent=t;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),2200)}document.querySelectorAll('.nav').forEach(x=>x.onclick=()=>{document.querySelectorAll('main').forEach(m=>m.classList.toggle('active',m.id===x.dataset.page));document.querySelectorAll('.nav').forEach(n=>n.classList.toggle('active',n===x))});document.querySelectorAll('.tabs button').forEach(x=>x.onclick=()=>{document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b===x));document.querySelector('#campuses').classList.toggle('show',x.dataset.forum==='campus');render(x.dataset.forum==='saved'?'all':x.dataset.forum)});document.querySelector('#open-post').onclick=()=>document.querySelector('#post-modal').classList.add('open');document.querySelector('#appeal').onclick=()=>document.querySelector('#appeal-modal').classList.add('open');document.querySelectorAll('.close').forEach(x=>x.onclick=()=>x.closest('.modal').classList.remove('open'));document.querySelectorAll('.modal form').forEach(x=>x.onsubmit=e=>{e.preventDefault();x.closest('.modal').classList.remove('open');toast(x.closest('#appeal-modal')?'申诉已提交，审核结果将通知你':'帖子已发布，等待大家回复')});document.querySelector('#posts').onclick=e=>{if(e.target.className==='reply')toast('回复入口已打开');if(e.target.className==='report')toast('举报已提交，我们会尽快核查')};document.querySelectorAll('.appeal-item').forEach(x=>x.onclick=()=>document.querySelectorAll('.appeal-item').forEach(i=>i.classList.toggle('active',i===x)));
+  if(window.lucide)lucide.createIcons();let favorites=new Set([0,1]);render=function(kind='saved'){posts.innerHTML=data.map((p,i)=>({...p,i})).filter(p=>kind==='saved'?favorites.has(p.i):kind==='student'?p[5]==='student':kind==='university'?p[5]==='university':kind==='campus'?p[5]==='forum':true).map(p=>`<article class="post"><div class="meta"><b>${p[0]}</b><i class="badge ${p[5]}">${p[1]}</i><span>${p[2]}</span><span class="favorite" data-index="${p.i}" style="margin-left:auto;color:${favorites.has(p.i)?'#e7a320':'#a6b2bc'};font-size:19px;cursor:pointer">${favorites.has(p.i)?'★':'☆'}</span></div><div class="topic">${p[3]}</div><div class="foot"><span>${p[4]}</span><div class="actions"><span>${12+p.i*8} 条讨论</span><span class="reply" data-index="${p.i}">回复</span><span class="report">举报</span></div></div></article>`).join('')||'<article class="post">这个分区还没有收藏内容。</article>'};render('saved');document.querySelectorAll('.tabs button').forEach(tab=>tab.onclick=()=>{document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b===tab));document.querySelector('#campuses').classList.toggle('show',tab.dataset.forum==='campus');render(tab.dataset.forum)});document.querySelector('#posts').onclick=e=>{const fav=e.target.closest('.favorite');if(fav){const i=Number(fav.dataset.index);favorites.has(i)?favorites.delete(i):favorites.add(i);const active=document.querySelector('.tabs button.active');render(active?.dataset.forum||'saved');return}const reply=e.target.closest('.reply');if(reply){document.querySelector('#reply-to').textContent=`回复：${data[Number(reply.dataset.index)][0]} · ${data[Number(reply.dataset.index)][3]}`;document.querySelector('#reply-modal').classList.add('open');return}if(e.target.closest('.report'))toast('举报已提交，我们会尽快核查')};document.querySelector('.notice').onclick=()=>document.querySelector('#message-modal').classList.add('open');document.querySelector('#home-search').onclick=()=>toast('可搜索大学、专业和校园话题');document.querySelectorAll('.reply-dialog form').forEach(f=>f.onsubmit=e=>{e.preventDefault();f.closest('.modal').classList.remove('open');toast('回复已发布')});document.querySelectorAll('.modal .close').forEach(x=>x.onclick=()=>x.closest('.modal').classList.remove('open'));if(window.lucide)lucide.createIcons();</script></body></html>
+<script>(function(){const box=document.querySelector('#schools .filter-box');if(!box)return;box.innerHTML='<input class="school-search" placeholder="⌕　搜索大学名称">';const input=box.firstElementChild,buttons=document.querySelectorAll('#schools .chip'),rows=document.querySelectorAll('#schools .school-card'),types=['理工','综合','财经','医药'];function apply(){const q=input.value.trim(),active=[...buttons].find(x=>x.classList.contains('active'))?.textContent||'全部';rows.forEach((row,i)=>row.style.display=(!q||row.textContent.includes(q))&&(active==='全部'||types[i]===active)?'flex':'none')}input.oninput=apply;buttons.forEach(btn=>btn.onclick=()=>{buttons.forEach(x=>x.classList.toggle('active',x===btn));apply()})})();</script>
+<style>
+  .bottom{border:0!important;box-shadow:0 -6px 18px rgba(49,77,96,.06)!important}.nav,.nav:last-child{border:0!important;background:transparent!important}.nav:active{background:#f2f7fc!important}.nav.active::after{content:"";width:18px;height:3px;background:#5b9bd5;border-radius:4px;order:3}.tabs{gap:20px!important;padding:0 20px!important;background:#fff!important}.tabs button{position:relative;padding:14px 0 10px!important;border:0!important;outline:0!important;border-radius:0!important;background:transparent!important;color:#78899a!important;font-size:13px!important;box-shadow:none!important}.tabs button.active{color:#397cba!important;font-weight:800!important}.tabs button.active::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;border-radius:3px;background:#5b9bd5}.tabs button:active{opacity:.68}.chip,.answer-link,.post-link,.actions span,.favorite,.notice,.menu div,.school-card,.close{transition:background .16s,color .16s,transform .16s;cursor:pointer}.chip:active,.answer-link:active,.post-link:active,.favorite:active,.notice:active,.close:active{transform:scale(.96)}.school-card:hover,.menu div:hover{background:#f7fbff}.actions span:hover{color:#397cba}.chip:focus-visible,.tabs button:focus-visible,.nav:focus-visible{outline:2px solid rgba(91,155,213,.35)!important;outline-offset:2px}
+</style>
+<style>
+  /* Final control language: filled surfaces and text states, never outlined controls. */
+  #home .home-search-input{width:100%;border:0!important;outline:0!important;background:transparent!important;color:var(--ink);font:inherit}
+  #home .home-search-input::placeholder{color:#7d8e9f}
+  #home .search-result-note{display:none;margin-top:9px;color:#6d8194;font-size:12px}
+  #home .search-result-note.show{display:block}
+  #home .person[hidden]{display:none}
+  #schools .filter-box:first-child{display:flex;align-items:center;padding:0 14px}
+  #schools .school-search{height:48px;padding:0!important}
+  #schools .school-card[hidden]{display:none}
+  #schools .empty-schools{display:none;padding:24px 4px;color:#7e8f9f;font-size:13px}
+  #schools .empty-schools.show{display:block}
+  #forum .tabs button{appearance:none!important;-webkit-appearance:none!important}
+  #forum .tabs button:focus-visible{outline:0!important;color:#397cba!important}
+  button{appearance:none;-webkit-appearance:none}
+  .bottom .nav{appearance:none!important;-webkit-appearance:none!important}
+  @media (hover:hover){#forum .tabs button:hover{color:#397cba!important}#schools .chip:hover,#home .chip:hover{background:#dcecf8!important;color:#397cba!important}}
+</style>
+<script>
+  (() => {
+    const homeSearch = document.querySelector('#home .home-hero .filter-box');
+    const recommended = [...document.querySelectorAll('#home .card .person')];
+    const recommendationGroups = {
+      '推荐': [true, true, true],
+      '计算机': [true, false, false],
+      '医学': [false, true, false],
+      '经管': [false, false, true],
+      '校园生活': [true, true, true]
+    };
+
+    if (homeSearch) {
+      homeSearch.innerHTML = '<input class="home-search-input" type="search" aria-label="搜索大学、专业或问题" placeholder="⌕  搜索大学、专业或你关心的问题"><span class="search-result-note"></span>';
+      const input = homeSearch.querySelector('input');
+      const note = homeSearch.querySelector('.search-result-note');
+      const applyHomeFilter = () => {
+        const query = input.value.trim().toLowerCase();
+        let count = 0;
+        recommended.forEach(person => {
+          const matched = !query || person.textContent.toLowerCase().includes(query);
+          person.hidden = !matched;
+          if (matched) count += 1;
+        });
+        note.textContent = query ? (count ? `找到 ${count} 位相关学长学姐` : '暂无匹配结果，可试试大学或专业名称') : '';
+        note.classList.toggle('show', Boolean(query));
+      };
+      input.addEventListener('input', applyHomeFilter);
+      homeSearch.addEventListener('click', () => input.focus());
+    }
+
+    document.querySelectorAll('#home .section:nth-of-type(2) .chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const siblings = [...chip.parentElement.querySelectorAll('.chip')];
+        siblings.forEach(item => item.classList.toggle('active', item === chip));
+        const visible = recommendationGroups[chip.textContent] || recommendationGroups['推荐'];
+        recommended.forEach((person, index) => person.hidden = !visible[index]);
+      });
+    });
+
+    const schoolInput = document.querySelector('#schools .school-search');
+    const schoolCards = [...document.querySelectorAll('#schools .school-card')];
+    const schoolTypes = ['理工', '综合', '财经', '医药'];
+    const schoolEmpty = document.createElement('div');
+    schoolEmpty.className = 'empty-schools';
+    schoolEmpty.textContent = '没有找到匹配高校，换个名称或分类试试。';
+    document.querySelector('#schools .section')?.append(schoolEmpty);
+    const applySchools = () => {
+      if (!schoolInput) return;
+      const query = schoolInput.value.trim().toLowerCase();
+      const active = document.querySelector('#schools .chip.active')?.textContent || '全部';
+      let count = 0;
+      schoolCards.forEach((card, index) => {
+        const matches = (!query || card.textContent.toLowerCase().includes(query)) && (active === '全部' || schoolTypes[index] === active);
+        card.hidden = !matches;
+        if (matches) count += 1;
+      });
+      schoolEmpty.classList.toggle('show', count === 0);
+    };
+    if (schoolInput) schoolInput.addEventListener('input', applySchools);
+    document.querySelectorAll('#schools .chip').forEach(chip => chip.addEventListener('click', () => {
+      document.querySelectorAll('#schools .chip').forEach(item => item.classList.toggle('active', item === chip));
+      applySchools();
+    }));
+  })();
+</script>
+<script>
+  document.querySelectorAll('#home .chip,#campuses .chip').forEach(button=>button.onclick=()=>{button.parentElement.querySelectorAll('.chip').forEach(item=>item.classList.toggle('active',item===button));toast(`${button.textContent}内容已筛选`)});
+  document.querySelectorAll('.answer-link,#home .foot b').forEach(item=>item.onclick=()=>{document.querySelector('[data-page="forum"]').click();toast('已进入公开讨论区查看回答')});
+  document.querySelectorAll('#schools .school-card').forEach(item=>item.onclick=()=>toast(`${item.querySelector('b').textContent}的高校论坛已打开`));
+  document.querySelectorAll('#profile .menu div').forEach(item=>{if(item.id!=='appeal')item.onclick=()=>toast(`${item.children[1].textContent}已打开`)});
+</script>
+<script>
+(()=>{const tabs=document.querySelectorAll('#forum .tabs button');tabs.forEach((b,i)=>{b.style.border='0';b.style.outline='0';b.style.boxShadow='none';b.style.borderRadius='0';b.style.background='transparent';b.style.padding='14px 0 10px';b.style.color='#78899a';b.onmouseenter=()=>b.style.color='#397cba';b.onmouseleave=()=>{if(!b.classList.contains('active'))b.style.color='#78899a'}});const style=()=>tabs.forEach(b=>{b.style.color=b.classList.contains('active')?'#397cba':'#78899a';b.style.fontWeight=b.classList.contains('active')?'800':'400'});tabs.forEach(b=>b.addEventListener('click',style));style();document.querySelectorAll('#schools .chip').forEach(b=>{b.style.border='0';b.style.outline='0';b.style.boxShadow='none';b.style.borderRadius='999px';b.style.background='#eaf3fa';b.style.padding='8px 13px'});document.querySelectorAll('.bottom .nav').forEach(b=>{b.style.border='0';b.style.outline='0';b.style.boxShadow='none'});})();
+</script>
+<style>
+  #home .section:nth-of-type(2) .head{display:none}#home .section:nth-of-type(2){padding-top:18px}#home .section:nth-of-type(2) .chips{padding:8px 0 2px}#home .section:nth-of-type(2) .chip{background:#edf5fb;color:#6f8397;border-radius:999px}#home .section:nth-of-type(2) .chip.active{background:#5b9bd5;color:#fff}#home .filter-box[contenteditable=true]{display:flex;align-items:center;min-height:54px;cursor:text;color:#718394}#schools .filter-box{background:#edf5fb;border-radius:12px;margin-bottom:14px}#schools .filter-box .school-search{border:0!important;background:transparent!important;font-size:14px}#schools .filter-box:nth-of-type(2){padding:9px 12px}#schools .filter-box:nth-of-type(2) .chips{gap:6px}#schools .filter-box:nth-of-type(2) .chip{padding:8px 14px;border-radius:999px;background:transparent!important;color:#6f8397}#schools .filter-box:nth-of-type(2) .chip.active{background:#5b9bd5!important;color:#fff}
+</style>
+<script>
+(()=>{const h=document.querySelector('#home .home-hero .filter-box'),people=[...document.querySelectorAll('#home .card .person')],groups={'推荐':[1,1,1],'计算机':[1,0,0],'医学':[0,1,0],'经管':[0,0,1],'校园生活':[1,1,1]};if(h&&!h.querySelector('input')){h.innerHTML='<input class="home-search-input" type="search" aria-label="搜索大学、专业或问题" placeholder="⌕  搜索大学、专业或你关心的问题"><span class="search-result-note"></span>';const i=h.querySelector('input'),n=h.querySelector('.search-result-note');i.oninput=()=>{let q=i.value.trim().toLowerCase(),c=0;people.forEach(p=>{let ok=!q||p.textContent.toLowerCase().includes(q);p.hidden=!ok;c+=ok});n.textContent=q?(c?`找到 ${c} 位相关学长学姐`:'暂无匹配结果，可试试大学或专业名称'):'';n.classList.toggle('show',!!q)};h.onclick=()=>i.focus()}document.querySelectorAll('#home .section:nth-of-type(2) .chip').forEach(c=>c.addEventListener('click',()=>{document.querySelectorAll('#home .section:nth-of-type(2) .chip').forEach(x=>x.classList.toggle('active',x===c));(groups[c.textContent]||groups['推荐']).forEach((ok,j)=>people[j].hidden=!ok)}));const input=document.querySelector('#schools .school-search'),cards=[...document.querySelectorAll('#schools .school-card')],types=['理工','综合','财经','医药'];if(input){let empty=document.querySelector('#schools .empty-schools');if(!empty){empty=document.createElement('div');empty.className='empty-schools';empty.textContent='没有找到匹配高校，换个名称或分类试试。';document.querySelector('#schools .section').append(empty)}const apply=()=>{let q=input.value.trim().toLowerCase(),a=document.querySelector('#schools .chip.active')?.textContent||'全部',num=0;cards.forEach((card,j)=>{let ok=(!q||card.textContent.toLowerCase().includes(q))&&(a==='全部'||types[j]===a);card.hidden=!ok;num+=ok});empty.classList.toggle('show',num===0)};input.addEventListener('input',apply);document.querySelectorAll('#schools .chip').forEach(c=>c.addEventListener('click',()=>{document.querySelectorAll('#schools .chip').forEach(x=>x.classList.toggle('active',x===c));apply()}))}})();
+</script>
+<style>
+  .post{cursor:pointer;transition:background .16s,transform .16s}.post:hover{background:#fbfdff;transform:translateY(-1px)}
+  .post-detail-modal{z-index:7}.detail-dialog{max-height:min(720px,calc(100vh - 32px));overflow:auto}.detail-body{padding:18px 18px 20px}.detail-meta{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.detail-meta b{color:var(--ink);font-size:15px}.detail-meta .badge{font-style:normal}.detail-body h3{margin:18px 0 8px;font-size:20px;line-height:1.35}.detail-content{margin:0;color:#53677a;font-size:14px;line-height:1.75}.detail-foot{display:flex;justify-content:space-between;margin-top:20px;color:var(--muted);font-size:12px}.detail-favorite{color:#d79520;font-weight:700}.detail-actions{display:flex;gap:10px;margin-top:18px}.detail-actions button{flex:1;padding:11px 12px;border-radius:10px;font-weight:700;cursor:pointer}.detail-reply{background:var(--blue);color:#fff}.detail-report{background:#f1f6fa;color:#718394}.detail-actions button:active{transform:scale(.98)}
+</style>
+<script>
+(() => {
+  const detail = document.querySelector('#post-detail-modal');
+  const posts = document.querySelector('#posts');
+  if (!detail || !posts || !Array.isArray(data)) return;
+  const detailMeta = document.querySelector('#detail-meta');
+  const detailTitle = document.querySelector('#detail-title');
+  const detailContent = document.querySelector('#detail-content');
+  const detailCount = document.querySelector('#detail-count');
+  const detailFavorite = document.querySelector('#detail-favorite');
+  const detailReply = document.querySelector('#detail-reply');
+  const detailReport = document.querySelector('#detail-report');
+  let activeIndex = -1;
+  const favoriteState = new Set([0, 1]);
+  const renderPosts = (kind = 'saved') => {
+    const visible = data.map((post, index) => ({ post, index })).filter(({ post, index }) => {
+      if (kind === 'saved') return favoriteState.has(index);
+      if (kind === 'student') return post[5] === 'student';
+      if (kind === 'university') return post[5] === 'university';
+      if (kind === 'campus') return post[5] === 'forum';
+      return true;
+    });
+    posts.innerHTML = visible.map(({ post, index }) => `<article class="post" data-index="${index}"><div class="meta"><b>${post[0]}</b><i class="badge ${post[5]}">${post[1]}</i><span>${post[2]}</span><span class="favorite" data-index="${index}" style="margin-left:auto;color:${favoriteState.has(index) ? '#e7a320' : '#a6b2bc'};font-size:19px;cursor:pointer">${favoriteState.has(index) ? '★' : '☆'}</span></div><div class="topic">${post[3]}</div><div class="foot"><span>${post[4]}</span><div class="actions"><span>${12 + index * 8} 条讨论</span><span class="reply" data-index="${index}">回复</span><span class="report">举报</span></div></div></article>`).join('') || '<article class="post">这个分区还没有内容。</article>';
+  };
+  render = renderPosts;
+  renderPosts(document.querySelector('#forum .tabs button.active')?.dataset.forum || 'saved');
+
+  const openDetail = (index) => {
+    const post = data[index];
+    if (!post) return;
+    activeIndex = index;
+    detailMeta.innerHTML = `<b>${post[0]}</b><i class="badge ${post[5]}">${post[1]}</i><span>${post[2]} · ${post[4]}</span>`;
+    detailTitle.textContent = post[3];
+    detailContent.textContent = `${post[3]} 欢迎正在了解这所高校或专业的同学一起补充经历，也可以在下方直接回复讨论。`;
+    detailCount.textContent = `${12 + index * 8} 条讨论`;
+    detailFavorite.textContent = favoriteState.has(index) ? '★ 已收藏' : '☆ 收藏讨论';
+    detail.classList.add('open');
+    detail.setAttribute('aria-hidden', 'false');
+  };
+  const closeDetail = () => {
+    detail.classList.remove('open');
+    detail.setAttribute('aria-hidden', 'true');
+  };
+  posts.addEventListener('click', (event) => {
+    event.stopImmediatePropagation();
+    const card = event.target.closest('.post');
+    if (!card) return;
+    const index = Number(card.dataset.index);
+    const favorite = event.target.closest('.favorite');
+    const reply = event.target.closest('.reply');
+    const report = event.target.closest('.report');
+    if (favorite) {
+      favoriteState.has(index) ? favoriteState.delete(index) : favoriteState.add(index);
+      const activeTab = document.querySelector('#forum .tabs button.active');
+      render(activeTab?.dataset.forum || 'saved');
+      toast(favoriteState.has(index) ? '已收藏这条讨论' : '已取消收藏');
+      return;
+    }
+    if (reply) {
+      document.querySelector('#reply-to').textContent = `回复：${data[index][0]} · ${data[index][3]}`;
+      document.querySelector('#reply-modal').classList.add('open');
+      return;
+    }
+    if (report) {
+      toast('举报已提交，我们会尽快核查');
+      return;
+    }
+    openDetail(index);
+  }, true);
+  detailReply.onclick = () => {
+    if (activeIndex < 0) return;
+    closeDetail();
+    document.querySelector('#reply-to').textContent = `回复：${data[activeIndex][0]} · ${data[activeIndex][3]}`;
+    document.querySelector('#reply-modal').classList.add('open');
+  };
+  detailFavorite.onclick = () => {
+    if (activeIndex < 0) return;
+    favoriteState.has(activeIndex) ? favoriteState.delete(activeIndex) : favoriteState.add(activeIndex);
+    detailFavorite.textContent = favoriteState.has(activeIndex) ? '★ 已收藏' : '☆ 收藏讨论';
+    toast(favoriteState.has(activeIndex) ? '已收藏这条讨论' : '已取消收藏');
+  };
+  detailReport.onclick = () => toast('举报已提交，我们会尽快核查');
+  detail.querySelectorAll('[data-close-detail], .dialog-head .close').forEach(button => button.onclick = closeDetail);
+  detail.addEventListener('click', event => { if (event.target === detail) closeDetail(); });
+})();
+</script>

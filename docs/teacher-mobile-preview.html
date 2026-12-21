@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>老师端手机原型</title>
+  <style>
+    :root { --ink:#18332b; --muted:#698078; --line:#dce9e3; --green:#187451; --green-soft:#e4f5ed; --amber:#a6620a; --amber-soft:#fff1d9; --bg:#f3f7f5; }
+    * { box-sizing:border-box; } body { margin:0; background:#dce5e0; color:var(--ink); font:14px/1.45 "Microsoft YaHei",Arial,sans-serif; }
+    .phone { width:100%; max-width:430px; min-height:100vh; margin:0 auto; background:var(--bg); padding-top:clamp(34px, env(safe-area-inset-top), 54px); padding-bottom:28px; } .head { background:#175b45; color:#fff; padding:18px 20px 22px; } .system { font-size:11px; opacity:.75; text-align:right; } .head-row { display:flex; justify-content:space-between; align-items:center; margin-top:7px; } h1 { font-size:20px; margin:0; } .user { text-align:right; font-size:12px; color:#c9e0d6; } .user b { display:block; color:#fff; font-size:13px; }
+    .notice { margin:16px; padding:10px 12px; border-left:3px solid #df9f35; background:var(--amber-soft); color:#82500b; font-size:12px; } .section { margin:16px; background:#fff; border:1px solid var(--line); border-radius:6px; overflow:hidden; } .section-head { padding:14px 15px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); } h2 { margin:0; font-size:15px; } .badge { border-radius:12px; padding:2px 8px; background:var(--amber-soft); color:var(--amber); font-size:12px; }
+    .stats { display:grid; grid-template-columns:repeat(3,1fr); } .stat { padding:14px 10px; min-height:74px; border-right:1px solid var(--line); text-align:center; } .stat:last-child { border-right:0; } .stat strong { display:block; font-size:23px; line-height:1.15; } .stat span { color:var(--muted); font-size:11px; } .stat.alert strong { color:var(--amber); }
+    .menu { display:block; width:100%; border:0; background:#fff; text-align:left; padding:14px 15px; border-bottom:1px solid var(--line); display:grid; grid-template-columns:34px 1fr 18px; gap:11px; align-items:center; cursor:pointer; } .menu:last-child { border-bottom:0; } .menu:active { background:#f1faf5; } .icon { width:32px; height:32px; border-radius:4px; background:var(--green-soft); color:var(--green); display:grid; place-items:center; font-size:12px; font-weight:700; } .menu-title { display:block; color:var(--ink); font-weight:700; } .menu-desc { display:block; color:var(--muted); font-size:12px; margin-top:1px; } .arrow { color:#8b9f97; font-size:20px; }
+    .footer { margin:20px 16px 0; color:var(--muted); font-size:11px; text-align:center; } .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%,90px); opacity:0; background:#18332b; color:#fff; padding:10px 15px; border-radius:4px; transition:.2s; font-size:12px; white-space:nowrap; } .toast.show { transform:translate(-50%,0); opacity:1; }
+  </style>
+</head>
+<body>
+  <main class="phone">
+    <header class="head"><div class="system">9:41</div><div class="head-row"><div><h1>本校管理</h1></div><div class="user"><b>张老师</b>东海大学</div></div></header>
+    <div class="notice">老师端只保留本校管理工作，不展示学生端预览、报名、提问、个人答疑与角色切换。</div>
+    <section class="section"><div class="section-head"><h2>本校概览</h2><span class="badge">8 待审核</span></div><div class="stats"><div class="stat"><strong>56</strong><span>本校志愿者</span></div><div class="stat alert"><strong>8</strong><span>待审核报名</span></div><div class="stat"><strong>6</strong><span>宣传队伍</span></div></div></section>
+    <section class="section"><div class="section-head"><h2>当前权限</h2><span class="badge">已开通 4 项</span></div><button class="menu"><span class="icon">权</span><span><span class="menu-title">按授权显示功能</span><span class="menu-desc">未获授权的管理入口不会在首页显示</span></span><span class="arrow">›</span></button></section>
+    <section class="section"><div class="section-head"><h2>志愿者与队伍</h2></div><button class="menu"><span class="icon">审</span><span><span class="menu-title">报名审核</span><span class="menu-desc">审核本校大学生志愿者报名</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">队</span><span><span class="menu-title">组队管理</span><span class="menu-desc">自动组队、调整成员与指定队长</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">校</span><span><span class="menu-title">高中学校分配</span><span class="menu-desc">为志愿者分配服务高中</span></span><span class="arrow">›</span></button></section>
+    <section class="section"><div class="section-head"><h2>宣传与内容</h2></div><button class="menu"><span class="icon">宣</span><span><span class="menu-title">宣传资料管理</span><span class="menu-desc">编辑学校简介、图片与展示内容</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">权</span><span><span class="menu-title">人员授权</span><span class="menu-desc">授予志愿者宣传或论坛管理权限</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">坛</span><span><span class="menu-title">本校论坛治理</span><span class="menu-desc">处理本校范围的内容审核和举报</span></span><span class="arrow">›</span></button></section>
+    <section class="section"><div class="section-head"><h2>账号与设置</h2></div><button class="menu"><span class="icon">账</span><span><span class="menu-title">当前账号</span><span class="menu-desc">张老师 · 东海大学</span></span><span class="arrow">›</span></button><button class="menu"><span class="icon">退</span><span><span class="menu-title">退出登录</span><span class="menu-desc">安全退出当前老师账号</span></span><span class="arrow">›</span></button></section>
+    <div class="footer">招生宣传平台 · 老师工作台</div>
+  </main><div class="toast" id="toast">这是界面原型，业务页面待接入。</div>
+  <script>const t=document.getElementById('toast');document.querySelectorAll('.menu').forEach(b=>b.onclick=()=>{t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1600)});</script>
+</body>
+</html>
